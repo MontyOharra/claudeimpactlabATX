@@ -5,7 +5,7 @@ Everything built at the Impact Lab is open source and donated to QWELL. This fil
 ## 1. Team and track
 
 - Team name: theboringstuff
-- Team members: **TODO** (first names or GitHub handles)
+- Team members: vorabrijesh, MontyOharra, avaneeshmisra (GitHub handles)
 - Track: Privacy-First by Design
 - How far you got: the minimum demo, plus every part of the full brief:
   - two phones with recovery
@@ -107,7 +107,7 @@ The four things the QWELL team asks every team to show:
 
 - Proposed owner at QWELL: the CTO / Lead Designer.
 - Backup: a volunteer app developer on GREATER.
-- Who on our team can answer questions in January: **TODO** (GitHub handles).
+- Who on our team can answer questions in January: vorabrijesh, MontyOharra or avaneeshmisra on GitHub, through an issue on this repo.
 - What the owner does each week: run `review.py` on any proposed collection change and sign it off, and run the test suite when the field policy changes (about 1 minute).
 
 ## 7. Portable export
