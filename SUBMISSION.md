@@ -4,7 +4,7 @@ Everything built at the Impact Lab is open source and donated to QWELL. This fil
 
 ## 1. Team and track
 
-- Team name: **TODO**
+- Team name: theboringstuff
 - Team members: **TODO** (first names or GitHub handles)
 - Track: Privacy-First by Design
 - How far you got: the minimum demo, plus every part of the full brief:
