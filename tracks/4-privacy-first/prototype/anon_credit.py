@@ -155,7 +155,7 @@ class AccountServer:
         self.bits = bits
         self.credit_pub = credit_pub
         self._period_keys: dict[str, RSAKey] = {}
-        self.issued: dict[str, str] = {}        # account -> last period it was issued a token
+        self.issued: dict[str, set[str]] = {}   # account -> every period it was issued a token for
         self.points: dict[str, int] = {}        # account -> points
         self.spent_credits: set[str] = set()    # sha256 of redeemed credit tokens
         # A curious server could keep everything it ever saw. We assume it does, for the join test.
@@ -174,9 +174,11 @@ class AccountServer:
         """Called by a signed-in phone. Refuses a second token for the same period."""
         if period not in self._period_keys:
             raise Refused("period not open")
-        if self.issued.get(account) == period:
+        # Every period is remembered, not just the latest: otherwise asking for W50, then W51,
+        # then W50 again would hand out a second W50 token while both periods are open.
+        if period in self.issued.get(account, ()):
             raise Refused("already issued a token to this account for this period")
-        self.issued[account] = period
+        self.issued.setdefault(account, set()).add(period)
         self.seen_blinded.append((account, period, blinded))
         return self._period_keys[period].sign_blinded(blinded)
 
@@ -193,7 +195,7 @@ class AccountServer:
 
     def view(self) -> dict:
         return {
-            "issued_token_for_period": dict(self.issued),
+            "issued_token_for_period": {a: sorted(ps) for a, ps in self.issued.items()},
             "points": dict(self.points),
             "research_credits_redeemed": {a: sum(1 for x, _, _ in self.seen_redemptions if x == a)
                                           for a in self.points},
