@@ -122,6 +122,21 @@ python tracks/4-privacy-first/prototype/review.py tracks/4-privacy-first/prototy
 
 `--explain` is an experimental option that would ask Claude Haiku to reword the memo. **It has never been run and isn't part of the demo or the submission.** Everything here works with no AI and sends nothing off the machine.
 
+## 6. What the cases missed: four weaknesses in the mock itself
+
+```bash
+python tracks/4-privacy-first/prototype/findings.py        # needs the mock; --only 1..4, --step
+```
+
+Each one is reproduced live from a clean reset, with evidence, a recommended fix and who decides (the CTO). The evidence is written to `out/findings.json`.
+
+| # | Finding | Severity | Recommended fix |
+| --- | --- | --- | --- |
+| 1 | **Anyone can use the lockout to lock the owner out.** Anyone who knows an anonymous id can send 5 wrong codes and lock the real owner out for 15 minutes. | high | Backoff per id plus a counter per device instead of a hard lock, and the signed-in phone can always rotate its code |
+| 2 | **The weeks match.** The account's `created_week` matches the survey's `submitted_week`, which links them by date in a small group. | medium | Drop `created_week` (recovery doesn't need it) or coarsen it, and release surveys at the week's end |
+| 3 | **The old phone keeps settings after sign-out.** The signed-out phone still holds `preferences_cache` (e.g. the topics housing and healthcare). | medium | Wipe the local cache on sign-out and on remote sign-out |
+| 4 | **The policy lets free text into logs.** It passes free text in a log field that has only a max_length. | low | An enum or pattern for every log string field. Our `privacy_gate.py` already holds it. |
+
 ## 5. All the tests
 
 ```bash

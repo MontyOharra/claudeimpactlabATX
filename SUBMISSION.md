@@ -45,6 +45,11 @@ Everything built at the Impact Lab is open source and donated to QWELL. This fil
   4. `demo.py --case 2`: the code is lost. The member gets a plain next step and the limits of recovery, and starts a new account with no link to the old one.
   5. `demo.py --case 3`: four wrong codes count down the attempts left, and the fifth locks recovery for 15 minutes. The right code and the other phone are refused too. The phone holder finds only a "survey done" marker. Staff starting from `P-ALEX` find nothing, and W50 shows "Fewer than 5" with the all-weeks total withheld.
   6. `review.py proposals/nearby_help.json`: HOLD on lat, lng and note, with reasons, assumptions and what needs a person. Then `nearby_help_v2.json` gives PASS, and the tool remembers the earlier HOLD. `--sign-off` records the CTO's own decision and times their read. We quote that measured human time, not the machine time (the check itself takes well under a second, which isn't a fair comparison with tracing by hand). Measured at our live run: **TODO seconds** (from `review_times.csv` in that run's `out/demo-run/` folder).
+  7. `findings.py`: four weaknesses the cases don't cover, reproduced live in the mock itself, each with a recommended fix for the CTO:
+     - the lockout can lock out the real owner
+     - `created_week` and `submitted_week` match, a link by date
+     - the signed-out old phone keeps its preferences cache
+     - the policy lets free text into a log field with only a length limit (our gate holds it)
 - **Planted cases handled:**
   - `DEMO_PRIVATE_17` stays in the research store only, and all six markers are searched everywhere.
   - The timing link in the shared log is detected, then mitigated with `--outbox`. What remains is stated, not hidden.
