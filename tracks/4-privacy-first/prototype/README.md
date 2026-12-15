@@ -86,7 +86,8 @@ Each case starts with `POST /recovery/reset` and `POST /clock/reset`, so reruns 
 ## 3. What each component received
 
 ```bash
-python tracks/4-privacy-first/prototype/leak_sweep.py           # after a demo run; exit 1 on any leak
+python tracks/4-privacy-first/prototype/leak_sweep.py           # after a demo run; exit 1 on any leak or policy hold
+python tracks/4-privacy-first/prototype/leak_sweep.py --strict  # for CI: the known timing item fails too
 ```
 
 It prints a grid of component against marker or secret:
@@ -97,6 +98,7 @@ It prints a grid of component against marker or secret:
 
 **The timing trap.** The mock's log is one list in arrival order. A `survey_stored` line right after a `phone-a` line links the survey to that phone, even though neither line names the other.
 
+- The sweep reports it as `PASS, 1 known open item (log timing)` with the reason printed just above, so a reader sees the explanation before the result. Real leaks and policy holds still print `FAIL`.
 - Without `--outbox`, the sweep and the demo show this as a KNOWN OPEN item.
 - With `--outbox`, the survey arrives in a nightly batch on a later day, so time no longer matches it to the phone. Order still does in this mock, because it has one member and one shared log.
 
@@ -126,7 +128,7 @@ python tracks/4-privacy-first/prototype/review.py tracks/4-privacy-first/prototy
 python -m unittest discover -s tracks/4-privacy-first/prototype -p "test_*.py" -v
 ```
 
-The suite has 35 tests. `test_disclosure.py` needs the mock running and skips cleanly without it. Among other things, it checks that the withheld W50 count and the all-weeks total never appear in the demo's output.
+The suite has 44 tests. `test_disclosure.py` needs the mock running and skips cleanly without it. Among other things, it checks that the withheld W50 count and the all-weeks total never appear in the demo's output.
 
 ## Pausing it
 
