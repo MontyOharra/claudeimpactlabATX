@@ -103,7 +103,7 @@ It prints a grid of component against marker or secret:
 **The timing trap.** The mock's log is one list in arrival order. A `survey_stored` line right after a `phone-a` line links the survey to that phone, even though neither line names the other.
 
 - The sweep reports it as `PASS, 1 known open item (log timing)` with the reason printed just above, so a reader sees the explanation before the result. Real leaks and policy holds still print `FAIL`.
-- Without `--outbox`, the sweep and the demo show this as a KNOWN OPEN item.
+- It's in CASE-1's `assumptions_to_review`, not its `pass_if`, and the case asks to "batch or delay research writes, or keep research logs apart, and show it", so it's never counted as a failure. The demo shows it as KNOWN OPEN without `--outbox`, and as MITIGATED with it, counted once.
 - With `--outbox`, the survey arrives in a nightly batch on a later day, so time no longer matches it to the phone. Order still does in this mock, because it has one member and one shared log.
 
 In production, other members' lines sit between, and the research route should write to its own log or none (the relay planned in `GREATER-identity.md`). That item stays on the CTO's review list.
