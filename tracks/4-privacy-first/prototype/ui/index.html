@@ -407,6 +407,7 @@ async function runStep(i) {
   if (busy) return; busy = true; document.querySelectorAll("button").forEach(b => b.disabled = true);
   try {
     if (i > 0 && !S.aid) await runQuiet(0);
+    if (i > 1 && !S.moved) await runQuiet(1);  // later steps assume the move to phone-b (and its old-code retry) happened
     $("#ev-" + i).innerHTML = await STEPS[i].run();
     $("#step-" + i).classList.add("done");
   } catch (e) { $("#ev-" + i).innerHTML = `<div class="bad">${esc(e.message)}</div>`; $("#step-" + i).classList.add("done"); }
