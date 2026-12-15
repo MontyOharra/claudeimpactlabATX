@@ -469,11 +469,14 @@ def append_time(base: Path, now, feature_slug, recommended, human, machine_s, hu
                     "" if human_s is None else f"{human_s:.1f}", reviewer or ""])
 
 
-def comparison(total_s: float) -> str:
+def comparison(total_s: float, signed: bool = True) -> str:
     lo, hi = MANUAL_MINUTES
     mins = total_s / 60
-    return (f"This review took {total_s:.1f} seconds ({mins:.1f} min). By hand: about {lo}-{hi} min, "
-            f"so about {max(lo - mins, 0):.0f}-{max(hi - mins, 0):.0f} min saved.")
+    if not signed:  # machine time alone isn't a review: a person still reads the memo
+        return (f"The check took {total_s:.1f} seconds. The planning estimate for tracing it by hand is "
+                f"{lo}-{hi} min; the real comparison needs the CTO's reading time.")
+    return (f"This review, including the CTO's read, took {total_s:.1f} seconds ({mins:.1f} min). "
+            f"Planning estimate by hand: about {lo}-{hi} min.")
 
 
 # --------------------------------------------------------------------------- the review
@@ -542,7 +545,7 @@ def review(proposal_path, out=None, cross_check=True, sign_off=False, ai=False, 
         f.write(json.dumps(entry, sort_keys=True) + "\n")
     append_time(base, now, slug, decision, human, machine_s, human_s, reviewer)
     total = machine_s + (human_s or 0)
-    say(comparison(total) + ("" if sign_off else " Add --sign-off to time the CTO's read and record the decision."))
+    say(comparison(total, signed=sign_off) +("" if sign_off else " Add --sign-off to time the CTO's read and record the decision."))
     say(f"Memo: {memo_path}")
     return {"feature_slug": slug, "decision": decision, "human_decision": human, "rows": rows,
             "held": entry["held"], "memo": memo, "memo_path": memo_path, "previous": prev,

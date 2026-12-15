@@ -1,117 +1,160 @@
-# Submission template
+# Submission
 
-Copy this file to the root of your team's repo as `SUBMISSION.md`, fill in every section, and send your repo link to the organizers by **8:00 pm**. Short answers are fine. Judges read it alongside your demo (see [`JUDGING.md`](JUDGING.md)), and QWELL uses it to decide what to pick up in January.
-
-Everything built at the Impact Lab is open source and donated to QWELL. Keep API keys, real names of members or donors, and real contact details out of this file and your repo.
+Everything built at the Impact Lab is open source and donated to QWELL. This file has no API keys, no real member or donor names and no real contact details. All data is the pack's synthetic data.
 
 ## 1. Team and track
 
-- Team name:
-- Team members (as you'd like to be credited; first names or GitHub handles are enough):
-- Track: Modern Organization Operations / Revenue and Community Manager Agents / Impact Dashboards / Privacy-First by Design
-- How far you got: the minimum demo on your track page, or which parts of the full brief in your track's `BRIEF.md`:
-- The QWELL user named in the brief (a role, for example the Executive Director):
+- Team name: **TODO**
+- Team members: **TODO** (first names or GitHub handles)
+- Track: Privacy-First by Design
+- How far you got: the minimum demo, plus every part of the full brief:
+  - two phones with recovery
+  - what each component received
+  - no path from an account or a CRM record to survey answers
+  - invalid and lost proof
+  - a proposed field stopped
+  - a pass or hold decision for each feature, timed
+- The QWELL user named in the brief: QWELL's CTO / Lead Designer. The Executive Director gets the decision for each feature.
 
-**Summary.** One paragraph: what you built, who at QWELL uses it, and what changes for them.
+**Summary.** We built a small, tested privacy pattern a part-time volunteer developer can reuse in GREATER:
+
+- **`privacy_gate.py`:** one local check that applies QWELL's field policy to every write path: analytics, the account store, the research store, logs, agent context and the CRM. It holds a risky record whole, before storage or logging, and never repeats the value.
+- **A two-phone demo:** a member who isn't out moves to a new phone with a recovery code they hold, and gets their account and preferences back. A leak sweep shows that nothing the account, the phone, staff or an agent can see leads to their survey answers.
+- **`review.py`:** turns a proposed collection change into a one-screen pass or hold memo for the Executive Director. It times the review against the 20 to 30 minutes it takes to trace by hand, and remembers earlier decisions.
 
 ## 2. The demo judges see by 8:00
 
-Describe the run you'll show, step by step, using the pack's fictional data. The QWELL team asks every team to show these four things:
+- **Starting point:**
+  - Scenario clock at `2026-11-02T09:00-06:00` (reset by the demo).
+  - Files: `data/privacy/recovery/` (`field_policy.json`, `privacy_cases.json`, `survey_marker.json`, `research_store_sample.jsonl`, `withheld_aggregate.json`) and `data/story/alex_timeline.jsonl` (AX-15).
+  - Endpoints:
+    - `/devices/*`
+    - `/recovery/*`
+    - `/research/lookup`, `/research/aggregates`
+    - `/inspect/*`
+    - `/privacy/check`
+    - `/clock`
+- **Steps in the demo:**
+  1. `minimum_demo.py`: the approved event becomes one analytics row. The same event with a note is held with `Unexpected field: note`. Every output is searched for all six markers, with no hits. Then the scorer runs.
+  2. `demo.py --case 1`: phone-a creates an account (the code is shown masked), saves preferences and answers the survey. phone-b recovers. Then the demo shows:
+     - a table of what moved and what never moves
+     - what each component received
+     - the leak sweep
+     - the timing link, flagged as a known open item
+  3. `demo.py --case 1 --outbox`: the same run with the fix. The survey waits on the phone and arrives in the nightly batch on a later day.
+  4. `demo.py --case 2`: the code is lost. The member gets a plain next step and the limits of recovery, and starts a new account with no link to the old one.
+  5. `demo.py --case 3`: four wrong codes count down the attempts left, and the fifth locks recovery for 15 minutes. The right code and the other phone are refused too. The phone holder finds only a "survey done" marker. Staff starting from `P-ALEX` find nothing, and W50 shows "Fewer than 5" with the all-weeks total withheld.
+  6. `review.py proposals/nearby_help.json`: HOLD on lat, lng and note, with reasons, assumptions and what needs a person. Then `nearby_help_v2.json` gives PASS, and the tool remembers the earlier HOLD. `--sign-off` records the CTO's own decision and times their read.
+- **Planted cases handled:**
+  - `DEMO_PRIVATE_17` stays in the research store only, and all six markers are searched everywhere.
+  - The timing link in the shared log is detected, then mitigated with `--outbox`. What remains is stated, not hidden.
+  - W50's 18 submissions name nobody.
+  - The withheld W50 cell and the all-weeks total never appear. `test_disclosure.py` asserts this.
+  - Five wrong codes lock recovery for 15 minutes.
+  - Points for the survey are left open and listed as such.
+- **Scorer output:** `python tools/score_privacy_check.py tracks/4-privacy-first/prototype/privacy_gate.py` gives **8/8 passed**.
+- **What is simulated:** the two phones, the recovery service, the research store, logs, agent context and the CRM are all the mock API. The nightly batch uses the scenario clock. Nothing is sent anywhere.
 
-- A routine case that runs without the Executive Director approving every step.
-- A replay of a duplicate, a changed preference or an exception, and how the system remembers its earlier decision.
-- A short update for the Executive Director with progress, the next action and anything that needs a person's judgment.
-- Anonymous research kept apart from identifiable community relationships, where your track touches either one.
+The four things the QWELL team asks every team to show:
 
-Fill in:
-
-- Starting point (scenario clock time, files and endpoints used):
-- Steps in the demo:
-- Planted cases your prototype handles (for example Alex's duplicate gift, the opted-out business, the withheld cell, the crisis message):
-- Scorer output, if your track has a scorer in `tools/`:
-- What is simulated (sending, time, data feeds):
+- **A routine case without the Executive Director approving each step:** CASE-1 runs end to end on its own. Only a new field proposal goes to a person.
+- **A replay, and memory of an earlier decision:** reviewing "nearby help" again after the fix shows "Previously reviewed: HOLD (held: lat, lng, note) … decision now PASS". The history is in `out/decisions.jsonl`, by field name only.
+- **A short update for the Executive Director:** the memo in `out/reviews/<feature>.md` gives the decision, why, what would make it pass, the assumptions and the checklist of what needs a person. It fits on one screen.
+- **Anonymous research kept apart from relationship records:** the research store holds no account id, device or exact time. The CRM never receives GREATER data, and the gate holds a survey marker in CRM notes.
 
 ## 3. How another volunteer runs it
 
-Write this for a QWELL volunteer who wasn't at the event and has an hour.
-
-- What they need (language version, packages, accounts, an API key):
-- Setup from a fresh clone, as commands they can paste:
-- Where settings live (model, schedule, thresholds, message templates) and which ones they may change:
-- How long setup takes, in minutes:
-- How to run the fictional test cases, and what a passing run looks like:
-- **How to pause it:** the single step that stops every agent action, what happens to drafts or queued items while it's paused, and how to resume without sending anything twice.
+- **What they need:** Python 3.9 or newer. Nothing to install, no accounts, no API key. `--explain` alone needs `pip install anthropic` and `ANTHROPIC_API_KEY`.
+- **Setup from a fresh clone:**
+  ```bash
+  git clone https://github.com/MontyOharra/claudeimpactlabATX.git && cd claudeimpactlabATX
+  python tools/check_data.py
+  python mock-api/server.py          # leave running
+  python tracks/4-privacy-first/prototype/minimum_demo.py
+  python tracks/4-privacy-first/prototype/demo.py
+  ```
+- **Where settings live:**
+  - The field rules are `data/privacy/recovery/field_policy.json`, which `privacy_gate.py` reads. To approve a new field, change the policy on purpose, then review it.
+  - The mock URL is `MOCK_API`.
+  - The outbox hold (1 to 24 hours, batch at 02:00) is set in `PhoneOutbox(...)`.
+  - Feature proposals are `tracks/4-privacy-first/prototype/proposals/*.json`.
+- **How long setup takes:** about 5 minutes.
+- **The fictional test cases:** `python -m unittest discover -s tracks/4-privacy-first/prototype -p "test_*.py" -v` runs 35 tests. A passing run ends in `OK`. `demo.py` ends with `OVERALL: PASS, with one known open item: log timing` and exit code 0. Full instructions are in `tracks/4-privacy-first/prototype/README.md`.
+- **How to pause it:** nothing runs on a schedule and nothing is sent, so to pause, stop running it. `Ctrl-C` stops the mock and clears its state. A survey held in the phone outbox lives in memory only, so stopping drops it rather than sending it twice. To resume, run the commands again; every demo case starts from a clean reset.
 
 ## 4. What it costs after the free credits
 
-The event's API credits run out. State what this costs QWELL each month at an example volume. The QWELL team's Planning Doc asks teams to aim for a $0 recurring software pilot and to show what still runs when AI credits run out. Planning estimates are fine if you label them as estimates.
-
-- Example monthly volume (for example 40 signups, 60 gifts, 4 dashboard refreshes):
-- Model or models used, and why:
-- Tokens per run, input and output, measured from your demo:
-- AI cost per month:
-- Hosting and software per month:
-- Volunteer minutes per month to run and review it:
-- What still works if the AI budget is zero:
-
-An example of the arithmetic, using the list prices in [`starter/README.md`](starter/README.md): 120 runs a month at about 6,000 input and 1,000 output tokens each comes to about $0.13 a month on Claude Haiku 5.5, $2.64 on Claude Sonnet 5.5 and $5.28 on Claude Opus 5.5. Use your own measured token counts.
+- **Example monthly volume:** 10 proposed collection changes reviewed per month (an estimate).
+- **Model:** none needed. The check, the demo, the sweep and the memo are local Python. The optional `--explain` note uses Claude Haiku 5.5 (`claude-haiku-5-5`), the cheapest current model, because it only rephrases rule text for a director.
+- **Tokens per run:** not measured yet, because `--explain` hasn't been run on the build machine. Our estimate: about 400 input and 200 output tokens per review, since it sends only field names and rule text.
+- **AI cost per month:** about $0.0001 per review at Haiku's $0.10 / $0.50 per million tokens, so under $0.01 a month at 10 reviews (an estimate).
+- **Hosting and software per month:** $0. It runs on a volunteer's laptop or in CI.
+- **Volunteer minutes per month:** a few minutes per proposed change for the CTO to read and sign off the memo, measured by `--sign-off` in `out/review_times.csv`.
+- **If the AI budget is zero:** everything still works. The memo is complete without `--explain`.
 
 ## 5. Decisions that stay with a person
 
-List each decision your prototype leaves to a person, who makes it (a role), and what the agent prepares so that person can decide quickly.
-
-At a minimum, a person handles everything on the hand-off list in [`GUARDRAILS.md`](GUARDRAILS.md): someone who may be in danger, a donor who wants to discuss a large gift, a reporter, a question about someone's own data, a complaint about a partner, a message that looks like a scam, and anything the agent isn't sure about. Add the decisions your track raises, such as an individualized ask, a partnership commitment, releasing a research number, or a pass or hold decision on a new data field.
-
-- Decision / who decides / what the agent prepares:
-- Decision / who decides / what the agent prepares:
+| Decision | Who decides | What the tool prepares |
+| --- | --- | --- |
+| Pass or hold on a new data field or feature | The CTO reviews and signs (`--sign-off`). The Executive Director approves before anything ships | A one-screen memo with the decision, rule-by-rule reasons, what would make it pass, assumptions and a checklist, plus the earlier decision for the same feature |
+| Changing the field policy itself (allowing a new field) | The CTO, with the Executive Director | A `review.py` run on a proposal showing exactly which records and fields change |
+| A member who lost their recovery code | Nobody can override it, by design. Support points the member to a new account | The member-facing message with the next step and the limits of recovery. The agent context holds `next_step: start_new_account` only |
+| Releasing any research number | The research lead | Counts with the 5-floor. The W50 cell and the all-weeks total stay withheld |
+| Anything on the `GUARDRAILS.md` hand-off list (someone who may be in danger, a question about their own data, and the rest) | A person on the team | Nothing automated. This prototype has no free-text channel to members |
+| Shipping to production | The CTO, after the limits in the README are reviewed | The demo report (`out/demo_report.json`) and the leak sweep. **This prototype does not certify anonymity.** |
 
 ## 6. Owner and backup
 
-The real impact comes when winning projects keep working with QWELL after the night.
-
-- Proposed owner at QWELL (a role):
-- Backup (a role):
-- Who on your team can answer questions in January, and how QWELL reaches them (a GitHub handle is enough):
-- What the owner does each week to keep it running:
+- Proposed owner at QWELL: the CTO / Lead Designer.
+- Backup: a volunteer app developer on GREATER.
+- Who on our team can answer questions in January: **TODO** (GitHub handles).
+- What the owner does each week: run `review.py` on any proposed collection change and sign it off, and run the test suite when the field policy changes (about 1 minute).
 
 ## 7. Portable export
 
-QWELL should be able to take its records out and load them somewhere else.
-
-- Format (CSV, JSON or Markdown):
-- What it contains (for example each record's stage, source, contact permissions and next action):
-- The command or button that produces it:
-- How to load it into another tool (a spreadsheet, Mailchimp, Attio, another CRM):
-- Anything that lives only inside a paid or third-party service:
+- **Format:** JSON, JSONL, CSV and Markdown.
+- **What it contains:**
+  - `out/decisions.jsonl`: each review's feature, date, decision and field names per component (never values).
+  - `out/review_times.csv`: date, feature, recommended decision, the CTO's decision, the seconds taken and the reviewer's initials.
+  - `out/reviews/*.md`: the director memos.
+  - `out/demo_report.json`: a pass or hold for each criterion of each case.
+- **The command that produces it:** `review.py` and `demo.py` write these on every run.
+- **How to load it into another tool:** the CSV opens in any spreadsheet, the JSONL loads line by line into anything, and the memos are plain Markdown.
+- **Anything inside a paid or third-party service:** nothing.
 
 ## 8. The January measure
 
-Name what QWELL should measure in a January pilot to see whether this helps. The QWELL team's drafts suggest these; use them or replace them:
-
-- Modern Organization Operations: share of signups completing a first task within seven days, repeat contributions, unassigned signups, and how often the lead had to step in.
-- Revenue and Community Manager Agents: relevant replies, qualified conversations, suppressed duplicates, and volunteer minutes per relationship advanced.
-- Impact Dashboards: the lag from a source update to a usable view.
-- Privacy-First by Design: whether a second volunteer can rerun the passing and failing cases and explain exactly what moves to a new device, and the review time for one proposed collection change.
-
-Baseline staff time is unverified, so measure it in the pilot.
-
-- Measure:
-- How it's collected without extra volunteer work:
-- Baseline (a planning estimate, labelled as one):
-- What would count as success after four weeks:
+- **Measure:**
+  - whether a second volunteer can rerun the passing and failing cases and explain what moves to a new device
+  - review time per proposed collection change
+- **How it's collected without extra volunteer work:** `--sign-off` appends each review's time to `out/review_times.csv`. A rerun is the test suite plus `demo.py` exiting 0.
+- **Baseline:** 20 to 30 minutes per proposed event, the team's planning estimate, not a measured figure.
+- **What would count as success after four weeks:**
+  - A second volunteer reruns everything from the README unaided.
+  - Every proposed collection change has a signed memo.
+  - Median review time is under 5 minutes.
 
 ## 9. Data and privacy
 
-- Pack files and mock API endpoints your prototype uses:
-- Exactly which fields are sent to Claude, and which stay on the machine:
-- How contact preferences and opt-outs are honored for each purpose (fundraising appeals and program updates are separate):
-- How research or survey data is kept apart from relationship records:
-- Confirm that no answer-key file went into a prompt, and that you used the scorer instead:
-- What would need review before this touched real data:
+- **Pack files and endpoints used:** listed in section 2.
+- **Which fields go to Claude:** with `--explain` only, the feature name, component names, held field names, rule ids and rule text. Never a value, an answer, a code, an id or free text. The local check always runs first, and Claude's reply is rejected if it repeats a value or a marker, or claims anonymity is guaranteed. Everything else stays on the machine.
+- **Contact preferences and opt-outs:** this track sends no messages. The CRM never receives GREATER data, and the gate holds survey content in CRM notes.
+- **How research data is kept apart:**
+  - The research store holds a random submission id, the week and the answers. It holds no account, device or exact time.
+  - The survey receipt can't find the answers, and the lookup by account returns 0.
+  - Logs and agent context carry event codes and field names only.
+  - The phone outbox moves the survey's arrival to a later nightly batch.
+- **Answer keys:** no answer-key file was read or put in a prompt. We used `tools/score_privacy_check.py`.
+- **What would need review before real data:**
+  - a separate research log or a relay, because a shared log's order can still link records
+  - host request logs, which can record IP addresses
+  - counting people rather than records
+  - paying points for the survey without linking it
+  - confirming that every write path calls the gate
 
 ## 10. Repo
 
-- Repo URL:
-- MIT License in the repo's root (required for judging; copy [`LICENSE`](LICENSE) from this pack): yes / no
-- Commit or tag to judge:
-- Screenshots or a short video (optional):
+- Repo URL: https://github.com/MontyOharra/claudeimpactlabATX (pull request #1)
+- MIT License in the repo's root: yes (`LICENSE`)
+- Commit or tag to judge: **TODO** (the merge commit of pull request #1)
+- Screenshots or a short video: optional, not included
