@@ -152,7 +152,8 @@ def finding_1() -> Finding:
     f = Finding(
         1, "The lockout can be used as an attack",
         "high", "Anyone who learns a member's anonymous id, for example by looking at their phone, can keep "
-                "them from moving to a new phone with 5 requests every 15 minutes, and the member has no way around it.",
+                "them from moving to a new phone with 5 requests every 15 minutes. Short of starting over with a new "
+                "account, the member has no way around it.",
         ["Lock per device and slow down globally (exponential backoff on each failure), instead of a hard lock "
          "per anonymous id that a stranger's phone can trigger.",
          "Let the owner's signed-in phone always rotate its code, and use longer codes, so guessing stays "
@@ -183,6 +184,9 @@ def finding_1() -> Finding:
         lefts.append(body.get("attempts_left"))
     f.ev(f"5 wrong codes from phone-b: statuses {statuses}, attempts_left {lefts}.")
     attacker_locked = statuses[-1] == 429
+    st, logs = get("/inspect/logs")
+    attack_lines = [x.get("event") for x in logs.get("lines", [])
+                    if x.get("device") == "phone-b" and x.get("event") in ("recovery_failed", "recovery_locked")]
     pause("the real owner tries")
 
     st_right, body_right = _complete(owner_rid, code)
@@ -194,12 +198,9 @@ def finding_1() -> Finding:
     st, dev = get("/devices/phone-a")
     f.ev(f"phone-a is still signed_in: {dev.get('signed_in')}. The attack doesn't take the account; it blocks "
          "the move to a new phone.")
-    st, logs = get("/inspect/logs")
-    lines = logs.get("lines", [])
-    failed = sum(1 for x in lines if x.get("event") == "recovery_failed")
-    locked = sum(1 for x in lines if x.get("event") == "recovery_locked")
-    f.ev(f"Logs: {failed} recovery_failed and {locked} recovery_locked lines. None names the account (good), "
-         "so today nothing can tell the owner it happened.")
+    failed, locked = attack_lines.count("recovery_failed"), attack_lines.count("recovery_locked")
+    f.ev(f"The attack left {failed} recovery_failed and {locked} recovery_locked log line(s). None names the "
+         "account (good), so today nothing can tell the owner it happened.")
     f.ev("Again and again: when the lock ends, the failure count starts from 0, so another 5 requests lock it "
          "again. That's read from the mock's code; this run doesn't wait the 15 minutes.")
     f.reproduced = attacker_locked and st_right == 429 and st_a == 429 and st_b == 429
@@ -366,11 +367,11 @@ def summary(results: list) -> None:
     say("-" * WIDTH)
     for f in results:
         if f.n == 4:
-            say(f"Finding 4: the route refuses unknown components: "
-                f"{'yes' if f.extra.get('route_rejects_unknown_component') else 'no'}; the mock's policy "
-                f"{f.extra.get('mock_policy_decision')}es the line; our gate "
-                f"{f.extra.get('our_gate_decision')}s it.".replace("passes", "passes").replace("holdes", "holds")
-                .replace("passs", "passes").replace("holds it", "holds it"))
+            x = f.extra
+            say(f"Finding 4: the route refuses unknown components before logging: "
+                f"{'yes' if x.get('route_rejects_unknown_component') else 'no'}. On the free-text log line, "
+                f"the mock's policy says {x.get('mock_policy_decision')} and our gate says "
+                f"{x.get('our_gate_decision')}.")
     say(f"Who decides on every fix: {WHO_DECIDES}. Report written to {REPORT.relative_to(privacy_gate.REPO)}.")
 
 
