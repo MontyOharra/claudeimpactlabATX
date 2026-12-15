@@ -16,6 +16,8 @@ Everything here is synthetic, and the code only talks to the local mock GREATER 
 
 Volunteers add one line before any write: `privacy_gate.check_record(component, record)`. If it holds the record, nothing is stored or logged.
 
+Every pull request runs the checks automatically: the data check, the scorer, all tests, the whole demo and the leak sweep (`.github/workflows/track4-privacy.yml`, free on public GitHub repos). A failing check blocks the merge once the repo's settings require it.
+
 ## The whole demo in one command
 
 ```bash

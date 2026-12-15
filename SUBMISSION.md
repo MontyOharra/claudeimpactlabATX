@@ -24,6 +24,7 @@ Everything built at the Impact Lab is open source and donated to QWELL. This fil
 **What QWELL can use on Monday.**
 - **The CTO** runs `review.py` on any proposed data field and gets a one-page pass or hold memo for the Executive Director. The memo gives the reasons, what would make it pass, and what still needs a person. The CTO signs it, and the tool times the review against the 20 to 30 minutes it takes to trace by hand.
 - **Volunteer developers** call `privacy_gate.check_record(component, record)` before anything is stored or logged.
+- **Automatic on every change:** every pull request runs the check, the scorer, all 98 tests, the whole demo and the leak sweep on GitHub (`.github/workflows/track4-privacy.yml`), so nobody has to remember to.
 - **What it needs:** plain Python, no accounts, $0.
 
 **Summary.** We built a small, tested privacy pattern a part-time volunteer developer can reuse in GREATER:
