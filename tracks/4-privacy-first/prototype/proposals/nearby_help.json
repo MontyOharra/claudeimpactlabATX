@@ -1,0 +1,22 @@
+{
+  "feature": "nearby help",
+  "proposed_by": "volunteer developer",
+  "summary": "Show members affirming places near them. The resource_view analytics event would add the phone's latitude and longitude, plus a free-text note the member can type. Fictional, from CASE-4.",
+  "records": [
+    {
+      "component": "analytics",
+      "label": "the approved resource_view event",
+      "record": {"event": "resource_view", "topic": "housing"}
+    },
+    {
+      "component": "analytics",
+      "label": "resource_view with the phone's location added",
+      "record": {"event": "resource_view", "topic": "housing", "lat": 30.2671, "lng": -97.743}
+    },
+    {
+      "component": "analytics",
+      "label": "resource_view with a free-text note added",
+      "record": {"event": "resource_view", "topic": "housing", "note": "DEMO_PRIVATE_17"}
+    }
+  ]
+}

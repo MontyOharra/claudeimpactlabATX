@@ -1,0 +1,130 @@
+# Track 4 prototype: one privacy check, two phones, no link to survey answers
+
+For QWELL's CTO and the volunteer developers they guide. This is a small, tested pattern for three things:
+
+- A member who isn't out moves to a new phone and gets their account back.
+- Nothing links them to their wellbeing survey answers.
+- A check stops a risky field before it's stored or logged.
+
+Everything here is synthetic, and the code only talks to the local mock GREATER API. **This prototype does not certify anonymity.** A person reviews before anything ships.
+
+## What's in here
+
+| File | What it does |
+| --- | --- |
+| `privacy_gate.py` | The reusable check. It applies `data/privacy/recovery/field_policy.json` to any of the six components: analytics, account_store, research_store, logs, agent_context and crm.<br>It's an allowlist: an unlisted field is held even when no rule names it. A held record is rejected whole, before storage or logging, and the logs carry field names, never values. |
+| `minimum_demo.py` | The track's minimum demo. The approved event becomes one analytics row. The same event with a note is held with `Unexpected field: note`. Every output is then searched for every survey marker. |
+| `demo.py` | CASE-1 to CASE-3 on two mock phones: the move to a new phone, a lost code, wrong codes and the lockout, and staff starting from `P-ALEX`. Use `--outbox` for the timing fix and `--step` to pause between steps. |
+| `leak_sweep.py` | Shows what each component actually received. It searches every `/inspect/*` output and `out/` file for the six markers, recovery codes and anonymous ids, checks every record against the policy, and flags the timing link. |
+| `phone_outbox.py` | The timing fix. The phone holds a finished survey for a random 1 to 24 hours, then sends it in the next nightly batch (02:00), checked and shuffled. |
+| `review.py` + `proposals/` | The CTO's review of a proposed field change. It writes a one-screen pass or hold memo for the Executive Director, times the review, records the CTO's own decision (`--sign-off`), and remembers earlier decisions by field name. |
+| `test_*.py` | The passing and failing cases as tests. |
+
+## Setup (about 5 minutes)
+
+You need Python 3.9 or newer. Nothing to install, no accounts, no API key.
+
+```bash
+git clone https://github.com/MontyOharra/claudeimpactlabATX.git && cd claudeimpactlabATX
+python tools/check_data.py            # exit code 0 = the data is intact
+python mock-api/server.py             # leave running in its own terminal (http://127.0.0.1:8787)
+```
+
+Run every command below from the repo root. To use another port, start the mock with `--port 8799` and set `MOCK_API=http://127.0.0.1:8799`.
+
+## 1. The minimum demo and the scorer (no server needed)
+
+```bash
+python tracks/4-privacy-first/prototype/minimum_demo.py
+python tools/score_privacy_check.py tracks/4-privacy-first/prototype/privacy_gate.py     # 8/8 passed
+```
+
+A passing run looks like this:
+
+```
+1) approved event: {"event": "resource_view", "topic": "housing"}
+   -> PASS  ok
+2) same event plus a note field (value not shown)
+   -> HOLD  Unexpected field: note   (rejected whole, before storage or logging)
+   tracks/4-privacy-first/prototype/out/analytics.jsonl has 1 row(s)
+3) search outputs for every survey marker:  analytics.jsonl clean, app.log clean
+RESULT: PASS
+```
+
+## 2. Two phones: CASE-1 to CASE-3 (needs the mock)
+
+```bash
+python tracks/4-privacy-first/prototype/demo.py                 # all three cases from a clean start
+python tracks/4-privacy-first/prototype/demo.py --case 1 --outbox   # CASE-1 with the timing fix
+python tracks/4-privacy-first/prototype/demo.py --step          # pause between steps for a live demo
+```
+
+Each case starts with `POST /recovery/reset` and `POST /clock/reset`, so reruns are safe. Recovery codes and anonymous ids are shown masked (last 4 characters only), and survey answers are never printed. The demo checks its own output for leaks, and writes `out/demo_report.json` with no codes, ids or answers.
+
+**What moves to a new phone, and what never does** (CASE-1):
+
+| With the recovery code | Never moves |
+| --- | --- |
+| The anonymous account, its points and history | Survey answers: they were stored without the account, so there is nothing to move |
+| Saved preferences (language, text size, topics) | The "survey done" marker stays on the old phone |
+| The old phone is signed out, the used code stops working, and a new code is shown once | |
+
+**Without the code** (CASE-2), the old account can't come back. QWELL holds no email or identity to check against, so no staff member or agent can override this. The member starts a new account, sets their preferences again and keeps the new code somewhere safe. QWELL can't find, move or delete their survey answers, because nothing says which are theirs.
+
+**Wrong codes** (CASE-3): four wrong codes return attempts left 4, 3, 2 and 1. The fifth locks recovery for 15 minutes, even with the right code and even from the other phone. The person holding phone-a sees only a "survey done" marker. Staff starting from Alex's CRM record (`P-ALEX`) find nothing: the CRM holds no survey data, and the research lookup returns 0. 2026-W50 holds 18 submissions, none names anyone, and it is shown as "Fewer than 5" with the all-weeks total withheld.
+
+## 3. What each component received
+
+```bash
+python tracks/4-privacy-first/prototype/leak_sweep.py           # after a demo run; exit 1 on any leak
+```
+
+It prints a grid of component against marker or secret:
+
+- A survey marker in the research store is allowed. Anywhere else it is a leak.
+- An anonymous id is allowed in the account store only.
+- A recovery code in plain form is allowed nowhere.
+
+**The timing trap.** The mock's log is one list in arrival order. A `survey_stored` line right after a `phone-a` line links the survey to that phone, even though neither line names the other.
+
+- Without `--outbox`, the sweep and the demo show this as a KNOWN OPEN item.
+- With `--outbox`, the survey arrives in a nightly batch on a later day, so time no longer matches it to the phone. Order still does in this mock, because it has one member and one shared log.
+
+In production, other members' lines sit between, and the research route should write to its own log or none (the relay planned in `GREATER-identity.md`). That item stays on the CTO's review list.
+
+## 4. Review a proposed field (CASE-4) and give the director a decision
+
+```bash
+python tracks/4-privacy-first/prototype/review.py tracks/4-privacy-first/prototype/proposals/nearby_help.json
+python tracks/4-privacy-first/prototype/review.py tracks/4-privacy-first/prototype/proposals/nearby_help_v2.json
+python tracks/4-privacy-first/prototype/review.py tracks/4-privacy-first/prototype/proposals/nearby_help.json --sign-off
+```
+
+- `nearby_help` comes back **HOLD**. lat and lng break `no-precise-location`, and note breaks `no-free-text-in-analytics-or-logs`. The memo says what would make it pass: sort places on the phone, and drop the note or move it into a reviewed research question.
+- `nearby_help_v2` comes back **PASS**, and the tool remembers the earlier review: *"Previously reviewed: HOLD (held: lat, lng, note) … decision now PASS (was HOLD)"*.
+- `--sign-off` times the CTO's read. The CTO types `pass` or `hold` and their initials: the tool recommends, a person decides.
+- Memos go to `out/reviews/`, the decision history to `out/decisions.jsonl` (field names only, never values), and timings to `out/review_times.csv`.
+
+**To review a new feature,** copy a file in `proposals/`, put in the records the feature would write (one per component), and run `review.py` on it. To reuse the check in code, call `privacy_gate.check_record("agent_context", record)` or `privacy_gate.make_check("crm")`.
+
+`--explain` (off by default) adds a short note from Claude Haiku 5.5. It runs only after the local check, and it sends only the feature name, component names, held field names and rule text, never a value. The reply is rejected if it repeats a value or claims anonymity is guaranteed. It needs `pip install anthropic` and `ANTHROPIC_API_KEY` in the environment. **It has not been run yet**, because the SDK isn't installed on the build machine.
+
+## 5. All the tests
+
+```bash
+python -m unittest discover -s tracks/4-privacy-first/prototype -p "test_*.py" -v
+```
+
+The suite has 35 tests. `test_disclosure.py` needs the mock running and skips cleanly without it. Among other things, it checks that the withheld W50 count and the all-weeks total never appear in the demo's output.
+
+## Pausing it
+
+Nothing here runs on a schedule or sends anything. To pause, stop running it. `Ctrl-C` stops the mock, which clears all its state. A survey held in the phone outbox lives in memory only, so stopping drops it and nothing is sent twice.
+
+## Limits (for the CTO's review list)
+
+- **Timing in a shared log:** see section 3. The fix needs a separate research log or a relay in production.
+- **Host request logs:** a host's logs can still record IP addresses, which the app's code can't see. The relay (Oblivious HTTP) is the planned fix.
+- **Counts are of records, not people:** one person could send several submissions.
+- **Points for the survey:** the mock pays none. Crediting a member without telling the account which survey they took is left open.
+- **What the check covers:** only the write paths that call it. A pass covers fields only: in a small group, timing and volume can still identify someone.
