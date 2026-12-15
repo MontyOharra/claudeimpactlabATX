@@ -14,7 +14,18 @@ Everything built at the Impact Lab is open source and donated to QWELL. This fil
   - invalid and lost proof
   - a proposed field stopped
   - a pass or hold decision for each feature, timed
+- Beyond the brief:
+  - the planted open item: points for the survey without telling the account which survey
+  - GREATER's open questions 1, 2 and 5: a way back in without an email, profile answers moving to a new phone, and counting people rather than records
+  - four weaknesses found in the mock itself, each with a recommended fix
+- Results: scorer 8/8; CASE-1 to CASE-4: 17 checks pass, 0 fail, 1 assumption to review (log timing, mitigated); 98 tests pass; verified from a fresh clone on Python 3.9 and 3.11
 - The QWELL user named in the brief: QWELL's CTO / Lead Designer. The Executive Director gets the decision for each feature.
+
+**What QWELL can use on Monday.**
+- **The CTO** runs `review.py` on any proposed data field and gets a one-page pass or hold memo for the Executive Director. The memo gives the reasons, what would make it pass, and what still needs a person. The CTO signs it, and the tool times the review against the 20 to 30 minutes it takes to trace by hand.
+- **Volunteer developers** call `privacy_gate.check_record(component, record)` before anything is stored or logged.
+- **Automatic on every change:** every pull request runs the check, the scorer, all 98 tests, the whole demo and the leak sweep on GitHub (`.github/workflows/track4-privacy.yml`), so nobody has to remember to.
+- **What it needs:** plain Python, no accounts, $0.
 
 **Summary.** We built a small, tested privacy pattern a part-time volunteer developer can reuse in GREATER:
 
@@ -44,7 +55,7 @@ Everything built at the Impact Lab is open source and donated to QWELL. This fil
   3. `demo.py --case 1 --outbox`: the same run with the fix. The survey waits on the phone and arrives in the nightly batch on a later day.
   4. `demo.py --case 2`: the code is lost. The member gets a plain next step and the limits of recovery, and starts a new account with no link to the old one.
   5. `demo.py --case 3`: four wrong codes count down the attempts left, and the fifth locks recovery for 15 minutes. The right code and the other phone are refused too. The phone holder finds only a "survey done" marker. Staff starting from `P-ALEX` find nothing, and W50 shows "Fewer than 5" with the all-weeks total withheld.
-  6. `review.py proposals/nearby_help.json`: HOLD on lat, lng and note, with reasons, assumptions and what needs a person. Then `nearby_help_v2.json` gives PASS, and the tool remembers the earlier HOLD. `--sign-off` records the CTO's own decision and times their read. We quote that measured human time, not the machine time (the check itself takes well under a second, which isn't a fair comparison with tracing by hand). Measured at our live run: **TODO seconds** (from `review_times.csv` in that run's `out/demo-run/` folder).
+  6. `review.py proposals/nearby_help.json`: HOLD on lat, lng and note, with reasons, assumptions and what needs a person. Then `nearby_help_v2.json` gives PASS, and the tool remembers the earlier HOLD. `--sign-off` records the CTO's own decision and times their read. We quote that measured human time, not the machine time (the check itself takes well under a second, which isn't a fair comparison with tracing by hand). Recorded tonight: 7 reviews, the check itself averaging 0.05 seconds by machine. None of them included a person's sign-off, so we don't quote a human reading time yet. The manual baseline is 20 to 30 minutes per proposed event, a planning estimate. The CTO's real reading time is measured with `--sign-off` in the January pilot (see section 8).
   7. `findings.py`: four weaknesses the cases don't cover, reproduced live in the mock itself, each with a recommended fix for the CTO:
      - the lockout can lock out the real owner
      - `created_week` and `submitted_week` match, a link by date

@@ -8,6 +8,16 @@ For QWELL's CTO and the volunteer developers they guide. This is a small, tested
 
 Everything here is synthetic, and the code only talks to the local mock GREATER API. **This prototype does not certify anonymity.** A person reviews before anything ships.
 
+## Monday for the CTO (3 steps)
+
+1. **A volunteer proposes a new data field.** Copy `proposals/nearby_help.json` and put in the records the feature would write.
+2. **Review it:** `python tracks/4-privacy-first/prototype/review.py path/to/proposal.json --sign-off`. Read the one-page memo and type `pass` or `hold` with your initials. The memo goes to `out/reviews/`, and the decision and time go to `out/decisions.jsonl` and `out/review_times.csv`.
+3. **Send the memo to the Executive Director.** For the whole picture, send `director_update.py`'s page.
+
+Volunteers add one line before any write: `privacy_gate.check_record(component, record)`. If it holds the record, nothing is stored or logged.
+
+Every pull request runs the checks automatically: the data check, the scorer, all tests, the whole demo and the leak sweep (`.github/workflows/track4-privacy.yml`, free on public GitHub repos). A failing check blocks the merge once the repo's settings require it.
+
 ## The whole demo in one command
 
 ```bash

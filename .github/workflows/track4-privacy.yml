@@ -1,0 +1,38 @@
+# Runs the track 4 privacy checks on every pull request, so nobody has to remember to.
+# Free on public GitHub repos. Uses only the pack's synthetic data and the local mock API.
+name: Track 4 privacy checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  privacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Data is intact and fake-only
+        run: python tools/check_data.py
+      - name: Track scorer (must be 8/8)
+        run: python tools/score_privacy_check.py tracks/4-privacy-first/prototype/privacy_gate.py
+      - name: Start the mock GREATER API
+        run: |
+          python mock-api/server.py --port 8787 &
+          for i in $(seq 1 50); do curl -sf http://127.0.0.1:8787/clock >/dev/null && break; sleep 0.2; done
+      - name: All track 4 tests
+        env:
+          MOCK_API: http://127.0.0.1:8787
+        run: python -m unittest discover -s tracks/4-privacy-first/prototype -p "test_*.py" -v
+      - name: Whole demo, unattended
+        env:
+          MOCK_API: http://127.0.0.1:8787
+        run: python tracks/4-privacy-first/prototype/run_demo.py --no-pause --no-sign-off
+      - name: Leak sweep after the demo (no marker or secret outside where it's allowed)
+        env:
+          MOCK_API: http://127.0.0.1:8787
+        run: python tracks/4-privacy-first/prototype/leak_sweep.py
