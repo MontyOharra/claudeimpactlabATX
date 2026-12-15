@@ -1,0 +1,2 @@
+# Only for the hosted Streamlit demo (streamlit_app.py). The pack and the prototype need nothing beyond Python 3.9+.
+streamlit
