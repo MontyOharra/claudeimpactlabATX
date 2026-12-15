@@ -50,13 +50,14 @@ Everything built at the Impact Lab is open source and donated to QWELL. This fil
      - `created_week` and `submitted_week` match, a link by date
      - the signed-out old phone keeps its preferences cache
      - the policy lets free text into a log field with only a length limit (our gate holds it)
+  8. `anon_credit.py --demo`: points for the survey without telling the account which survey (the planted open item), and one record per member per period without knowing who (GREATER's open question 5). It uses blind-signed tokens, and a join attempt between the two servers finds 0 matches.
 - **Planted cases handled:**
   - `DEMO_PRIVATE_17` stays in the research store only, and all six markers are searched everywhere.
   - The timing link in the shared log is detected, then mitigated with `--outbox`. What remains is stated, not hidden.
   - W50's 18 submissions name nobody.
   - The withheld W50 cell and the all-weeks total never appear. `test_disclosure.py` asserts this.
   - Five wrong codes lock recovery for 15 minutes.
-  - Points for the survey are left open and listed as such.
+  - Points for the survey without telling the account which survey: covered by `anon_credit.py` (blind-signed tokens, demo-grade).
 - **Scorer output:** `python tools/score_privacy_check.py tracks/4-privacy-first/prototype/privacy_gate.py` gives **8/8 passed**.
 - **What is simulated:** the two phones, the recovery service, the research store, logs, agent context and the CRM are all the mock API. The nightly batch uses the scenario clock. Nothing is sent anywhere.
 

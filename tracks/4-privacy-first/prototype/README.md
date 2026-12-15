@@ -122,7 +122,7 @@ python tracks/4-privacy-first/prototype/review.py tracks/4-privacy-first/prototy
 
 `--explain` is an experimental option that would ask Claude Haiku to reword the memo. **It has never been run and isn't part of the demo or the submission.** Everything here works with no AI and sends nothing off the machine.
 
-## 6. What the cases missed: four weaknesses in the mock itself
+## 5. What the cases missed: four weaknesses in the mock itself
 
 ```bash
 python tracks/4-privacy-first/prototype/findings.py        # needs the mock; --only 1..4, --step
@@ -137,7 +137,27 @@ Each one is reproduced live from a clean reset, with evidence, a recommended fix
 | 3 | **The old phone keeps settings after sign-out.** The signed-out phone still holds `preferences_cache` (e.g. the topics housing and healthcare). | medium | Wipe the local cache on sign-out and on remote sign-out |
 | 4 | **The policy lets free text into logs.** It passes free text in a log field that has only a max_length. | low | An enum or pattern for every log string field. Our `privacy_gate.py` already holds it. |
 
-## 5. All the tests
+## 6. Points for the survey, counting people not records (`anon_credit.py`)
+
+```bash
+python tracks/4-privacy-first/prototype/anon_credit.py --demo     # about 3 seconds, no server needed
+```
+
+This answers the planted open item (crediting a member without telling the account which survey they took) and GREATER's open question 5 (counting people, not records). It uses RSA blind signatures, in standard-library Python only.
+
+1. **A token per member per period.** The account server blind-signs one "may answer once" token per member per period. It learns only that it issued one.
+2. **One answer per member.** The phone spends the token with its survey. The research store checks the token is genuine and refuses a second use, so it counts one record per member without learning who.
+3. **Points without naming the survey.** The research store blind-signs a credit in return. The phone redeems it at the account server for points. The account learns "earned a research credit", never which survey or which answers.
+
+A join attempt between the two servers' records finds 0 matches.
+
+**Limits:**
+- Spend through the phone outbox's nightly batch, or timing links the two steps.
+- It counts people per period, not forever.
+- Network logs still need the relay.
+- The code is demo-grade. Production should use RFC 9474 or Privacy Pass.
+
+## 8. All the tests
 
 ```bash
 python -m unittest discover -s tracks/4-privacy-first/prototype -p "test_*.py" -v
