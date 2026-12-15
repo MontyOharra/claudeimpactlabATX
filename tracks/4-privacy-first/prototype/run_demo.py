@@ -66,6 +66,10 @@ SECTIONS = [
      "the research store accepts one answer per member per period without learning who. Neither side "
      "can join its records to the other's.",
      [([f"{P}/anon_credit.py", "--demo"], False)]),
+    ("9", "The Executive Director's one-page update",
+     "A decision per feature, progress, what needs their judgment, and the next actions. It recommends; "
+     "the Executive Director and the CTO decide.",
+     [([f"{P}/director_update.py", "--rerun"], False)]),
 ]
 
 

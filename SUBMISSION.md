@@ -51,6 +51,8 @@ Everything built at the Impact Lab is open source and donated to QWELL. This fil
      - the signed-out old phone keeps its preferences cache
      - the policy lets free text into a log field with only a length limit (our gate holds it)
   8. `anon_credit.py --demo`: points for the survey without telling the account which survey (the planted open item), and one record per member per period without knowing who (GREATER's open question 5). It uses blind-signed tokens, and a join attempt between the two servers finds 0 matches.
+  9. `recovery_phrase.py --demo`: a way back in without an email (GREATER's open question 1). The handle can't collide (unique HMAC index), the secret is random words, nothing personal is collected, and waits cap at 30 s instead of a 15-minute lockout.
+  10. `director_update.py --rerun`: one page for the Executive Director with a decision per feature, progress, what needs their judgment and the next actions.
 - **Planted cases handled:**
   - `DEMO_PRIVATE_17` stays in the research store only, and all six markers are searched everywhere.
   - The timing link in the shared log is detected, then mitigated with `--outbox`. What remains is stated, not hidden.
@@ -65,7 +67,7 @@ The four things the QWELL team asks every team to show:
 
 - **A routine case without the Executive Director approving each step:** CASE-1 runs end to end on its own. Only a new field proposal goes to a person.
 - **A replay, and memory of an earlier decision:** reviewing "nearby help" again after the fix shows "Previously reviewed: HOLD (held: lat, lng, note) … decision now PASS". The history is in `out/decisions.jsonl`, by field name only.
-- **A short update for the Executive Director:** the memo in `out/reviews/<feature>.md` gives the decision, why, what would make it pass, the assumptions and the checklist of what needs a person. It fits on one screen.
+- **A short update for the Executive Director:** `out/director_update.md` gives a decision per feature, progress, what needs their judgment and the next actions. For each proposed feature, `out/reviews/<feature>.md` adds the detail: why, what would make it pass, the assumptions and a checklist of what needs a person.
 - **Anonymous research kept apart from relationship records:** the research store holds no account id, device or exact time. The CRM never receives GREATER data, and the gate holds a survey marker in CRM notes.
 
 ## 3. How another volunteer runs it
@@ -85,7 +87,7 @@ The four things the QWELL team asks every team to show:
   - The outbox hold (1 to 24 hours, batch at 02:00) is set in `PhoneOutbox(...)`.
   - Feature proposals are `tracks/4-privacy-first/prototype/proposals/*.json`.
 - **How long setup takes:** about 5 minutes.
-- **The fictional test cases:** `python -m unittest discover -s tracks/4-privacy-first/prototype -p "test_*.py" -v` runs 35 tests. A passing run ends in `OK`. `demo.py` ends with `OVERALL: PASS, with one known open item: log timing` and exit code 0. Full instructions are in `tracks/4-privacy-first/prototype/README.md`.
+- **The fictional test cases:** `python -m unittest discover -s tracks/4-privacy-first/prototype -p "test_*.py" -v` runs 82 tests. A passing run ends in `OK`. `demo.py` ends with `OVERALL: PASS, with one known open item: log timing` and exit code 0. Full instructions are in `tracks/4-privacy-first/prototype/README.md`.
 - **How to pause it:** nothing runs on a schedule and nothing is sent, so to pause, stop running it. `Ctrl-C` stops the mock and clears its state. A survey held in the phone outbox lives in memory only, so stopping drops it rather than sending it twice. To resume, run the commands again; every demo case starts from a clean reset.
 
 ## 4. What it costs after the free credits
