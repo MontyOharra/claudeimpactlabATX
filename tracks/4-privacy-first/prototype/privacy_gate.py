@@ -36,6 +36,15 @@ LOG_PATHS = ["out/app.log", "out/analytics.jsonl"]
 
 SAFE_NAME = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 
+# Free text in analytics, logs and agent context. Some fields in field_policy.json have only a
+# max_length (logs.checked_component, max 40), so on the policy alone "not out to my family" would
+# pass into a log line. In these components a string field with no enum and no pattern must hold a
+# plain identifier. CRM notes and the research store's anything_else answer are free text on
+# purpose, and account_store fields all have an enum or a pattern, so they are left as the policy says.
+FREE_TEXT_LOCKED_COMPONENTS = ("logs", "analytics", "agent_context")
+PLAIN_IDENTIFIER = re.compile(r"^[a-z][a-z0-9_.-]{0,39}$")
+FREE_TEXT_RULE = "no-free-text-in-analytics-or-logs"
+
 POLICY = json.loads(POLICY_PATH.read_text(encoding="utf-8"))
 MARKERS = tuple(json.loads(MARKER_PATH.read_text(encoding="utf-8"))["all_markers"])
 COMPONENTS = tuple(POLICY["components"])
@@ -118,6 +127,15 @@ def _bad_value(spec: dict, value) -> bool:
     return False
 
 
+def _free_text(spec: dict, value) -> bool:
+    """True when a free-text-capable string (no enum, no pattern) holds anything but a plain identifier."""
+    if spec.get("type") == "list":
+        return isinstance(value, list) and any(_free_text(spec.get("items", {}), v) for v in value)
+    if spec.get("type") != "string" or "enum" in spec or "pattern" in spec:
+        return False
+    return isinstance(value, str) and not PLAIN_IDENTIFIER.match(value)
+
+
 def _rules_for(name: str, component: str) -> list:
     hits = [r["id"] for r in POLICY["general_rules"]
             if name.lower() in r["field_names"] and (r["applies_to"] == "all" or component in r["applies_to"])]
@@ -167,6 +185,8 @@ def check_record(component: str, record) -> Decision:
             spec = spec_fields[key]
             if _bad_value(spec, val):
                 flag(f"Value not allowed for field: {path}", path, ["allowed-values"])
+            elif component in FREE_TEXT_LOCKED_COMPONENTS and _free_text(spec, val):
+                flag(f"Value not allowed for field: {path}", path, [FREE_TEXT_RULE])
             elif spec.get("type") == "object":
                 walk(spec.get("fields", {}), spec.get("required", []), val, f"{path}.", raw + (str(key),))
         for name in required:

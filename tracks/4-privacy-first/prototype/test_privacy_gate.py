@@ -76,6 +76,32 @@ class ProposedFields(unittest.TestCase):
         self.assertFalse(d.ok)
         self.assertNotIn("DEMO_PRIVATE_17", d.message)
 
+    def test_free_text_in_max_length_only_log_field_held(self):
+        text = "not out to my family"
+        d = pg.check_record("logs", {"seq": 1, "component": "privacy_check", "event": "privacy_check",
+                                     "checked_component": text})
+        self.assertFalse(d.ok)
+        self.assertEqual(d.reasons, ["Value not allowed for field: checked_component"])
+        self.assertEqual(d.rules, [{"field": "checked_component", "rules": ["no-free-text-in-analytics-or-logs"]}])
+        self.assertNotIn(text, d.message)
+        self.assertNotIn("family", json.dumps(d.as_dict()))
+
+    def test_plain_identifier_in_max_length_only_log_field_passes(self):
+        d = pg.check_record("logs", {"seq": 1, "component": "privacy_check", "event": "privacy_check",
+                                     "checked_component": "analytics", "decision": "pass", "fields": []})
+        self.assertTrue(d.ok, d.reasons)
+
+    def test_crm_notes_free_text_without_marker_passes(self):
+        d = pg.check_record("crm", {"contact_id": "P-ALEX", "notes": "Prefers a text before a call. Not out at work."})
+        self.assertTrue(d.ok, d.reasons)
+
+    def test_research_anything_else_free_text_passes(self):
+        d = pg.check_record("research_store", {
+            "submission_id": "sub_0123456789ab", "survey_id": "wellbeing-short", "survey_version": "2026-11",
+            "submitted_week": "2026-W45", "answers": {"lack_companionship": 2, "feel_left_out": 2,
+                                                      "feel_isolated": 3, "anything_else": "Not out to my family."}})
+        self.assertTrue(d.ok, d.reasons)
+
     def test_matches_policy_examples_in_case_4(self):
         cases = json.loads((pg.REPO / "data/privacy/recovery/privacy_cases.json").read_text())["cases"]
         for ex in next(c for c in cases if c["case_id"] == "CASE-4")["check_examples"]:

@@ -8,6 +8,15 @@ For QWELL's CTO and the volunteer developers they guide. This is a small, tested
 
 Everything here is synthetic, and the code only talks to the local mock GREATER API. **This prototype does not certify anonymity.** A person reviews before anything ships.
 
+## The whole demo in one command
+
+```bash
+python tracks/4-privacy-first/prototype/run_demo.py                          # live, pauses between sections
+python tracks/4-privacy-first/prototype/run_demo.py --no-pause --no-sign-off # unattended rehearsal
+```
+
+It starts the mock if one isn't running, runs every section below in presentation order with a talking point for each, and prints a summary. In section 5 the CTO reads the memo and signs it live, so the review time it reports is the human time.
+
 ## What's in here
 
 | File | What it does |
@@ -17,6 +26,7 @@ Everything here is synthetic, and the code only talks to the local mock GREATER 
 | `demo.py` | CASE-1 to CASE-3 on two mock phones: the move to a new phone, a lost code, wrong codes and the lockout, and staff starting from `P-ALEX`. Use `--outbox` for the timing fix and `--step` to pause between steps. |
 | `leak_sweep.py` | Shows what each component actually received. It searches every `/inspect/*` output and `out/` file for the six markers, recovery codes and anonymous ids, checks every record against the policy, and flags the timing link. |
 | `phone_outbox.py` | The timing fix. The phone holds a finished survey for a random 1 to 24 hours, then sends it in the next nightly batch (02:00), checked and shuffled. |
+| `run_demo.py` | Runs everything below in order, with the mock started for you. |
 | `review.py` + `proposals/` | The CTO's review of a proposed field change. It writes a one-screen pass or hold memo for the Executive Director, times the review, records the CTO's own decision (`--sign-off`), and remembers earlier decisions by field name. |
 | `test_*.py` | The passing and failing cases as tests. |
 
@@ -76,7 +86,8 @@ Each case starts with `POST /recovery/reset` and `POST /clock/reset`, so reruns 
 ## 3. What each component received
 
 ```bash
-python tracks/4-privacy-first/prototype/leak_sweep.py           # after a demo run; exit 1 on any leak
+python tracks/4-privacy-first/prototype/leak_sweep.py           # after a demo run; exit 1 on any leak or policy hold
+python tracks/4-privacy-first/prototype/leak_sweep.py --strict  # for CI: the known timing item fails too
 ```
 
 It prints a grid of component against marker or secret:
@@ -87,6 +98,7 @@ It prints a grid of component against marker or secret:
 
 **The timing trap.** The mock's log is one list in arrival order. A `survey_stored` line right after a `phone-a` line links the survey to that phone, even though neither line names the other.
 
+- The sweep reports it as `PASS, 1 known open item (log timing)` with the reason printed just above, so a reader sees the explanation before the result. Real leaks and policy holds still print `FAIL`.
 - Without `--outbox`, the sweep and the demo show this as a KNOWN OPEN item.
 - With `--outbox`, the survey arrives in a nightly batch on a later day, so time no longer matches it to the phone. Order still does in this mock, because it has one member and one shared log.
 
@@ -102,12 +114,28 @@ python tracks/4-privacy-first/prototype/review.py tracks/4-privacy-first/prototy
 
 - `nearby_help` comes back **HOLD**. lat and lng break `no-precise-location`, and note breaks `no-free-text-in-analytics-or-logs`. The memo says what would make it pass: sort places on the phone, and drop the note or move it into a reviewed research question.
 - `nearby_help_v2` comes back **PASS**, and the tool remembers the earlier review: *"Previously reviewed: HOLD (held: lat, lng, note) … decision now PASS (was HOLD)"*.
-- `--sign-off` times the CTO's read. The CTO types `pass` or `hold` and their initials: the tool recommends, a person decides.
+- `--sign-off` times the CTO's read. The CTO types `pass` or `hold` and their initials: the tool recommends, a person decides. Quote this human time, not the machine time: the check itself runs in well under a second, which isn't a fair comparison with 20 to 30 minutes of tracing by hand.
+- The cross-check against the mock only runs when the mock is up (at `MOCK_API`, or port 8787). Start the server first, or use `run_demo.py`, which does it for you.
 - Memos go to `out/reviews/`, the decision history to `out/decisions.jsonl` (field names only, never values), and timings to `out/review_times.csv`.
 
 **To review a new feature,** copy a file in `proposals/`, put in the records the feature would write (one per component), and run `review.py` on it. To reuse the check in code, call `privacy_gate.check_record("agent_context", record)` or `privacy_gate.make_check("crm")`.
 
-`--explain` (off by default) adds a short note from Claude Haiku 5.5. It runs only after the local check, and it sends only the feature name, component names, held field names and rule text, never a value. The reply is rejected if it repeats a value or claims anonymity is guaranteed. It needs `pip install anthropic` and `ANTHROPIC_API_KEY` in the environment. **It has not been run yet**, because the SDK isn't installed on the build machine.
+`--explain` is an experimental option that would ask Claude Haiku to reword the memo. **It has never been run and isn't part of the demo or the submission.** Everything here works with no AI and sends nothing off the machine.
+
+## 6. What the cases missed: four weaknesses in the mock itself
+
+```bash
+python tracks/4-privacy-first/prototype/findings.py        # needs the mock; --only 1..4, --step
+```
+
+Each one is reproduced live from a clean reset, with evidence, a recommended fix and who decides (the CTO). The evidence is written to `out/findings.json`.
+
+| # | Finding | Severity | Recommended fix |
+| --- | --- | --- | --- |
+| 1 | **Anyone can use the lockout to lock the owner out.** Anyone who knows an anonymous id can send 5 wrong codes and lock the real owner out for 15 minutes. | high | Backoff per id plus a counter per device instead of a hard lock, and the signed-in phone can always rotate its code |
+| 2 | **The weeks match.** The account's `created_week` matches the survey's `submitted_week`, which links them by date in a small group. | medium | Drop `created_week` (recovery doesn't need it) or coarsen it, and release surveys at the week's end |
+| 3 | **The old phone keeps settings after sign-out.** The signed-out phone still holds `preferences_cache` (e.g. the topics housing and healthcare). | medium | Wipe the local cache on sign-out and on remote sign-out |
+| 4 | **The policy lets free text into logs.** It passes free text in a log field that has only a max_length. | low | An enum or pattern for every log string field. Our `privacy_gate.py` already holds it. |
 
 ## 5. All the tests
 
@@ -115,7 +143,7 @@ python tracks/4-privacy-first/prototype/review.py tracks/4-privacy-first/prototy
 python -m unittest discover -s tracks/4-privacy-first/prototype -p "test_*.py" -v
 ```
 
-The suite has 35 tests. `test_disclosure.py` needs the mock running and skips cleanly without it. Among other things, it checks that the withheld W50 count and the all-weeks total never appear in the demo's output.
+The suite has 44 tests. `test_disclosure.py` needs the mock running and skips cleanly without it. Among other things, it checks that the withheld W50 count and the all-weeks total never appear in the demo's output.
 
 ## Pausing it
 

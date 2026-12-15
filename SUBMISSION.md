@@ -4,8 +4,8 @@ Everything built at the Impact Lab is open source and donated to QWELL. This fil
 
 ## 1. Team and track
 
-- Team name: **TODO**
-- Team members: **TODO** (first names or GitHub handles)
+- Team name: theboringstuff
+- Team members: vorabrijesh, MontyOharra, avaneeshmisra (GitHub handles)
 - Track: Privacy-First by Design
 - How far you got: the minimum demo, plus every part of the full brief:
   - two phones with recovery
@@ -34,7 +34,7 @@ Everything built at the Impact Lab is open source and donated to QWELL. This fil
     - `/inspect/*`
     - `/privacy/check`
     - `/clock`
-- **Steps in the demo:**
+- **Steps in the demo** (all of them run in order with one command: `python tracks/4-privacy-first/prototype/run_demo.py`):
   1. `minimum_demo.py`: the approved event becomes one analytics row. The same event with a note is held with `Unexpected field: note`. Every output is searched for all six markers, with no hits. Then the scorer runs.
   2. `demo.py --case 1`: phone-a creates an account (the code is shown masked), saves preferences and answers the survey. phone-b recovers. Then the demo shows:
      - a table of what moved and what never moves
@@ -44,7 +44,12 @@ Everything built at the Impact Lab is open source and donated to QWELL. This fil
   3. `demo.py --case 1 --outbox`: the same run with the fix. The survey waits on the phone and arrives in the nightly batch on a later day.
   4. `demo.py --case 2`: the code is lost. The member gets a plain next step and the limits of recovery, and starts a new account with no link to the old one.
   5. `demo.py --case 3`: four wrong codes count down the attempts left, and the fifth locks recovery for 15 minutes. The right code and the other phone are refused too. The phone holder finds only a "survey done" marker. Staff starting from `P-ALEX` find nothing, and W50 shows "Fewer than 5" with the all-weeks total withheld.
-  6. `review.py proposals/nearby_help.json`: HOLD on lat, lng and note, with reasons, assumptions and what needs a person. Then `nearby_help_v2.json` gives PASS, and the tool remembers the earlier HOLD. `--sign-off` records the CTO's own decision and times their read.
+  6. `review.py proposals/nearby_help.json`: HOLD on lat, lng and note, with reasons, assumptions and what needs a person. Then `nearby_help_v2.json` gives PASS, and the tool remembers the earlier HOLD. `--sign-off` records the CTO's own decision and times their read. We quote that measured human time, not the machine time (the check itself takes well under a second, which isn't a fair comparison with tracing by hand). Measured at our live run: **TODO seconds** (from `review_times.csv` in that run's `out/demo-run/` folder).
+  7. `findings.py`: four weaknesses the cases don't cover, reproduced live in the mock itself, each with a recommended fix for the CTO:
+     - the lockout can lock out the real owner
+     - `created_week` and `submitted_week` match, a link by date
+     - the signed-out old phone keeps its preferences cache
+     - the policy lets free text into a log field with only a length limit (our gate holds it)
 - **Planted cases handled:**
   - `DEMO_PRIVATE_17` stays in the research store only, and all six markers are searched everywhere.
   - The timing link in the shared log is detected, then mitigated with `--outbox`. What remains is stated, not hidden.
@@ -64,7 +69,7 @@ The four things the QWELL team asks every team to show:
 
 ## 3. How another volunteer runs it
 
-- **What they need:** Python 3.9 or newer. Nothing to install, no accounts, no API key. `--explain` alone needs `pip install anthropic` and `ANTHROPIC_API_KEY`.
+- **What they need:** Python 3.9 or newer. Nothing to install, no accounts, no API key.
 - **Setup from a fresh clone:**
   ```bash
   git clone https://github.com/MontyOharra/claudeimpactlabATX.git && cd claudeimpactlabATX
@@ -85,12 +90,12 @@ The four things the QWELL team asks every team to show:
 ## 4. What it costs after the free credits
 
 - **Example monthly volume:** 10 proposed collection changes reviewed per month (an estimate).
-- **Model:** none needed. The check, the demo, the sweep and the memo are local Python. The optional `--explain` note uses Claude Haiku 5.5 (`claude-haiku-5-5`), the cheapest current model, because it only rephrases rule text for a director.
-- **Tokens per run:** not measured yet, because `--explain` hasn't been run on the build machine. Our estimate: about 400 input and 200 output tokens per review, since it sends only field names and rule text.
-- **AI cost per month:** about $0.0001 per review at Haiku's $0.10 / $0.50 per million tokens, so under $0.01 a month at 10 reviews (an estimate).
+- **Model:** none. The check, the demo, the sweep, the findings and the memo are local Python with no AI call. We chose this on purpose: a privacy check should give the same answer every time and send nothing off the machine.
+- **Tokens per run:** 0.
+- **AI cost per month:** $0.
 - **Hosting and software per month:** $0. It runs on a volunteer's laptop or in CI.
 - **Volunteer minutes per month:** a few minutes per proposed change for the CTO to read and sign off the memo, measured by `--sign-off` in `out/review_times.csv`.
-- **If the AI budget is zero:** everything still works. The memo is complete without `--explain`.
+- **If the AI budget is zero:** everything works; nothing depends on AI. (`review.py` has an experimental `--explain` option that would ask Claude Haiku to reword the memo. It has never been run, so it isn't part of this submission or the demo.)
 
 ## 5. Decisions that stay with a person
 
@@ -107,7 +112,7 @@ The four things the QWELL team asks every team to show:
 
 - Proposed owner at QWELL: the CTO / Lead Designer.
 - Backup: a volunteer app developer on GREATER.
-- Who on our team can answer questions in January: **TODO** (GitHub handles).
+- Who on our team can answer questions in January: vorabrijesh, MontyOharra or avaneeshmisra on GitHub, through an issue on this repo.
 - What the owner does each week: run `review.py` on any proposed collection change and sign it off, and run the test suite when the field policy changes (about 1 minute).
 
 ## 7. Portable export
@@ -137,7 +142,7 @@ The four things the QWELL team asks every team to show:
 ## 9. Data and privacy
 
 - **Pack files and endpoints used:** listed in section 2.
-- **Which fields go to Claude:** with `--explain` only, the feature name, component names, held field names, rule ids and rule text. Never a value, an answer, a code, an id or free text. The local check always runs first, and Claude's reply is rejected if it repeats a value or a marker, or claims anonymity is guaranteed. Everything else stays on the machine.
+- **Which fields go to Claude:** none. The submitted prototype makes no AI call and sends nothing off the machine. The untested `--explain` option is excluded; if QWELL ever turns it on, it is written to send only field names and rule text, after the local check.
 - **Contact preferences and opt-outs:** this track sends no messages. The CRM never receives GREATER data, and the gate holds survey content in CRM notes.
 - **How research data is kept apart:**
   - The research store holds a random submission id, the week and the answers. It holds no account, device or exact time.

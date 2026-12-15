@@ -282,6 +282,8 @@ def run_case1(results: Results) -> None:
     say(f"receipt fields: {', '.join(sorted(receipt))}   (no submission id)")
     member(MSG["survey_receipt"])
 
+    post("/clock/advance", {"days": 30})
+    say("A month passes (scenario clock +30 days), as in the case: then the member switches phones.")
     step("Step 4", "phone-b: the member starts recovery with their anonymous id and enters the code.")
     _, start = call("POST", "/recovery/start", {"device": "phone-b", "anonymous_id": aid})
     rid = start.get("recovery_id", "")
@@ -393,9 +395,12 @@ def run_case1(results: Results) -> None:
         say(f"seq {prev.get('seq')} is a {prev.get('device')} line ({prev.get('event')}) and seq {cur.get('seq')} "
             f"right after it is survey_stored. Neither names the other, but arrival order links the survey to "
             f"phone-a. A real system's timestamps would do the same.")
-        if OUTBOX_MODE and prev.get("scenario_day") != cur.get("scenario_day"):
-            say(f"With the outbox: the phone's last line is from {prev.get('scenario_day')} and the survey arrived "
-                f"in the nightly batch on {cur.get('scenario_day')}, so time no longer matches it to the phone. "
+        idx = next(i for i, ln in enumerate(lines) if ln is cur)
+        device_days = {lines[j].get("scenario_day") for j in (idx - 1, idx + 1)
+                       if 0 <= j < len(lines) and lines[j].get("device")}
+        if OUTBOX_MODE and cur.get("scenario_day") not in device_days:
+            say(f"With the outbox: the survey arrived in the nightly batch on {cur.get('scenario_day')}, and no "
+                f"phone line next to it is from that day, so time no longer matches it to a phone. "
                 "Order still does here, because this mock has one member and one shared log. In production, "
                 "other members' lines sit between, and the research route needs its own log (or none).")
             evidence = (f"mitigated: released on a later day ({cur.get('scenario_day')}); order-only link remains "

@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import leak_sweep as ls  # noqa: E402
@@ -111,20 +112,81 @@ class LeakSweepTest(unittest.TestCase):
         r = self.run_sweep()
         self.assertEqual(r["grid"]["crm"]["S1"], "LEAK")
 
-    def test_timing_link_is_detected(self):
+    def make_timing_link(self):
         lines = self.state["/inspect/logs"]["lines"]
         del lines[1]  # now survey_stored (seq 3) sits right after the phone-a line (seq 1)
+        return lines
+
+    def test_timing_link_is_a_known_open_item_not_a_failure(self):
+        self.make_timing_link()
         r = self.run_sweep()
-        self.assertFalse(r["ok"])
+        self.assertTrue(r["ok"], "a timing link alone is the known open item, not a leak")
         self.assertEqual(len(r["timing_links"]), 1)
         self.assertEqual(r["timing_links"][0]["message"],
                          "TIMING LINK: survey_stored (seq 3) sits next to a phone-a line (seq 1)")
-        self.assertIn("arrival order links the survey to the device", self.report(r))
+        self.assertEqual(r["known_open"], [{"item": "log timing", "survey_seq": 3, "mitigated_by_time": False}])
+        text = self.report(r)
+        self.assertIn("arrival order links the survey to the device", text)
+        self.assertIn("demo.py --outbox", text)
+        self.assertNotIn("mitigated by time", text)
+        last = text.rstrip().splitlines()[-1]
+        self.assertTrue(last.startswith("RESULT: PASS, 1 known open item (log timing)"), last)
+        self.assertLess(text.index("demo.py --outbox"), text.index("RESULT:"), "explanation comes first")
+
+    def test_timing_link_on_a_different_day_is_mitigated_by_time(self):
+        lines = self.make_timing_link()
+        lines[1]["scenario_day"] = "2026-11-03"  # the outbox released the survey a night later
+        r = self.run_sweep()
+        self.assertTrue(r["ok"])
+        self.assertTrue(r["timing_links"][0]["mitigated_by_time"])
+        self.assertIn("phone-a line (seq 1), 2026-11-02 vs survey 2026-11-03: "
+                      "mitigated by time (different day); order-only link remains", self.report(r))
+
+    def test_same_day_neighbour_is_not_mitigated(self):
+        lines = self.make_timing_link()
+        del lines[2]  # now the phone-b line (seq 5) sits right after survey_stored (seq 3) too
+        lines[1]["scenario_day"] = lines[2]["scenario_day"] = "2026-11-03"  # survey and phone-b on one day
+        r = self.run_sweep()
+        link = r["timing_links"][0]
+        self.assertEqual([n["different_day"] for n in link["neighbours"]], [True, False])
+        self.assertFalse(link["mitigated_by_time"])
+        text = self.report(r)
+        self.assertIn("phone-a line (seq 1), 2026-11-02 vs survey 2026-11-03: mitigated by time", text)
+        self.assertIn("phone-b line (seq 5): same day (2026-11-03), so time and order both link it", text)
+
+    def test_leak_with_timing_link_still_fails(self):
+        self.make_timing_link()
+        (self.out / "app.log").write_text("note=DEMO_PRIVATE_17\n", encoding="utf-8")
+        r = self.run_sweep()
+        self.assertFalse(r["ok"])
+        self.assertIn("RESULT: FAIL", self.report(r))
+
+    def run_main(self, *argv):
+        buf = io.StringIO()
+        with mock.patch.object(ls, "_default_fetch", lambda path: self.state.get(path, {})), \
+                mock.patch.object(ls, "OUT", self.out), redirect_stdout(buf):
+            code = ls.main(list(argv))
+        return code, buf.getvalue()
+
+    def test_exit_code_zero_for_timing_link_and_one_with_strict(self):
+        self.make_timing_link()
+        code, text = self.run_main()
+        self.assertEqual(code, 0)
+        self.assertIn("RESULT: PASS, 1 known open item (log timing)", text)
+        code, text = self.run_main("--strict")
+        self.assertEqual(code, 1)
+        self.assertIn("RESULT: FAIL", text)
+
+    def test_strict_passes_without_timing_link(self):
+        code, text = self.run_main("--strict")
+        self.assertEqual(code, 0)
+        self.assertIn("RESULT: PASS  (", text)
 
     def test_survey_line_naming_a_device_is_flagged(self):
         self.state["/inspect/logs"]["lines"][2]["device"] = "phone-a"
         r = self.run_sweep()
-        self.assertFalse(r["ok"])
+        self.assertTrue(r["ok"])
+        self.assertEqual(len(r["known_open"]), 1)
         self.assertIn("names a device itself", r["timing_links"][0]["message"])
 
     def test_non_adjacent_survey_line_passes(self):
