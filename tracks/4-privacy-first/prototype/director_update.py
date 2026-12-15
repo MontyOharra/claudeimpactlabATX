@@ -102,6 +102,7 @@ def build() -> str:
     findings = (_load(OUT / "findings.json") or {}).get("findings", [])
     base = _review_dir()
     nearby, history = _latest_review(base, "nearby-help")
+    backup, _ = _latest_review(base, "profile-backup")
     timing = _human_time(base, "nearby-help")
 
     by_case = {}
@@ -143,6 +144,12 @@ def build() -> str:
              f"| It would send lat, lng and a free-text note.{revised}{signed_txt} |")
     L += ["| Recovery phrase instead of email (proposal) | **Your decision** | Can't collide, collects nothing "
           "personal, no 15-minute lockout. Trade-off: forgetting the phrase loses the account. |",
+          "| Profile answers move to a new phone (proposal) | **Your decision**"
+          + (f" (review: {backup['decision']}" + (f", held: {', '.join(backup['held'])}" if backup.get('held') else "") + ")"
+             if backup else "") +
+          " | An encrypted box the server stores but can't open; survey answers still never move. The review holds it "
+          "on purpose: the account record would gain a field the policy doesn't list. Should be opt-in, because "
+          "whoever has the secret phrase also gets the profile answers. |",
           "| Points for the survey without naming it (proposal) | **Your decision** | Blind-signed tokens: one answer "
           "per member, and the account never learns which survey. Demo-grade; production needs a vetted library. |",
           "", "## Progress", ""]
@@ -167,7 +174,8 @@ def build() -> str:
         L.append(f"- **{f['title']}** ({f.get('severity', '?')}). Suggested: {first}")
     L += ["- **Log timing.** In a shared log, the order of lines can still link a survey to a phone. "
           "Before public launch: a separate research log or the planned relay.",
-          "- **Whether to adopt the recovery phrase and the survey credit** for the January beta, or keep them for later.",
+          "- **Whether to adopt the recovery phrase, the profile backup and the survey credit** for the January beta, "
+          "or keep them for later. Adopting the profile backup means adding its field to field_policy.json on purpose.",
           "", "## Next actions", "",
           "- CTO: decide on the four findings above; give every log field a fixed list of values.",
           "- Volunteer developer: call privacy_gate.py on every write path; rerun the tests when the field policy changes.",

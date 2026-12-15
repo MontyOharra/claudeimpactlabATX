@@ -52,7 +52,8 @@ Everything built at the Impact Lab is open source and donated to QWELL. This fil
      - the policy lets free text into a log field with only a length limit (our gate holds it)
   8. `anon_credit.py --demo`: points for the survey without telling the account which survey (the planted open item), and one record per member per period without knowing who (GREATER's open question 5). It uses blind-signed tokens, and a join attempt between the two servers finds 0 matches.
   9. `recovery_phrase.py --demo`: a way back in without an email (GREATER's open question 1). The handle can't collide (unique HMAC index), the secret is random words, nothing personal is collected, and waits cap at 30 s instead of a 15-minute lockout.
-  10. `director_update.py --rerun`: one page for the Executive Director with a decision per feature, progress, what needs their judgment and the next actions.
+  10. `profile_backup.py --demo`, then `review.py proposals/profile_backup.json`: profile answers move to a new phone in an encrypted box the server stores but can't open (GREATER's open question 2). Survey answers still never move. The review says HOLD on purpose: the stored record gains a `profile_backup` field the policy doesn't list, so the CTO decides whether to add it, and it should be opt-in.
+  11. `director_update.py --rerun`: one page for the Executive Director with a decision per feature, progress, what needs their judgment and the next actions.
 - **Planted cases handled:**
   - `DEMO_PRIVATE_17` stays in the research store only, and all six markers are searched everywhere.
   - The timing link in the shared log is detected, then mitigated with `--outbox`. What remains is stated, not hidden.
@@ -87,7 +88,7 @@ The four things the QWELL team asks every team to show:
   - The outbox hold (1 to 24 hours, batch at 02:00) is set in `PhoneOutbox(...)`.
   - Feature proposals are `tracks/4-privacy-first/prototype/proposals/*.json`.
 - **How long setup takes:** about 5 minutes.
-- **The fictional test cases:** `python -m unittest discover -s tracks/4-privacy-first/prototype -p "test_*.py" -v` runs 82 tests. A passing run ends in `OK`. `demo.py --outbox` ends with `OVERALL: PASS, 1 assumption to review: log timing, mitigated by --outbox` and exit code 0. Log timing is in CASE-1's `assumptions_to_review`, not its `pass_if`. Across CASE-1 to CASE-4: 17 checks pass, 0 fail. Full instructions are in `tracks/4-privacy-first/prototype/README.md`.
+- **The fictional test cases:** `python -m unittest discover -s tracks/4-privacy-first/prototype -p "test_*.py" -v` runs 98 tests. A passing run ends in `OK`. `demo.py --outbox` ends with `OVERALL: PASS, 1 assumption to review: log timing, mitigated by --outbox` and exit code 0. Log timing is in CASE-1's `assumptions_to_review`, not its `pass_if`. Across CASE-1 to CASE-4: 17 checks pass, 0 fail. Full instructions are in `tracks/4-privacy-first/prototype/README.md`.
 - **How to pause it:** nothing runs on a schedule and nothing is sent, so to pause, stop running it. `Ctrl-C` stops the mock and clears its state. A survey held in the phone outbox lives in memory only, so stopping drops it rather than sending it twice. To resume, run the commands again; every demo case starts from a clean reset.
 
 ## 4. What it costs after the free credits
