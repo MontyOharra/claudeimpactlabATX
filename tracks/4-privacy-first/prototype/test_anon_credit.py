@@ -42,6 +42,16 @@ class AnonCredit(unittest.TestCase):
         self.assertEqual(len(self.store.submissions), 1)
         self.assertEqual(ph.credits, [])
 
+    def test_second_token_refused_when_two_periods_are_open(self):
+        """W50, then W51, then W50 again must not give a second W50 token."""
+        other = "2026-W51"
+        self.store.trust_period(other, self.acct.open_period(other, key=self.credit_key))
+        ph = self._answer()
+        ph.get_token(self.acct, other)
+        with self.assertRaises(ac.Refused):
+            ph.get_token(self.acct, PERIOD)
+        self.assertEqual(sum(s["period"] == PERIOD for s in self.store.submissions), 1)
+
     def test_double_submission_same_period_refused(self):
         ph = ac.Phone("member-1")
         ph.get_token(self.acct, PERIOD)
