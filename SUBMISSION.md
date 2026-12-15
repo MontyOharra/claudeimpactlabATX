@@ -159,7 +159,7 @@ The four things the QWELL team asks every team to show:
 
 ## 10. Repo
 
-- Repo URL: https://github.com/MontyOharra/claudeimpactlabATX (pull request #1)
+- Repo URL: https://github.com/MontyOharra/claudeimpactlabATX (pull requests #1, #2 and #3)
 - MIT License in the repo's root: yes (`LICENSE`)
-- Commit or tag to judge: **TODO** (the merge commit of pull request #1)
+- Commit or tag to judge: the latest commit on `main` at 8:00 pm. At the time of writing that is `d1b0f50` (the merge of pull request #2); pull requests #1 to #3 hold the full history.
 - Screenshots or a short video: optional, not included
