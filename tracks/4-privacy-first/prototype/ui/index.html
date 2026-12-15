@@ -50,6 +50,8 @@
   .step .head { display: flex; align-items: baseline; gap: 12px; }
   .step .n { font-weight: 800; color: #8a8a90; min-width: 18px; }
   .step .t { flex: 1; font-weight: 600; }
+  .step .plain { margin: 6px 0 0 30px; font-size: 16px; max-width: 70ch; }
+  .lead { font-size: 17px; margin: 0 0 14px; max-width: 75ch; }
   .step .ev { margin-top: 10px; display: none; }
   .step.done .ev { display: block; }
   .step.done .n { color: #1e6b34; }
@@ -78,6 +80,7 @@
 </header>
 
 <main>
+  <p class="lead">GREATER keeps two things apart: who a member is, and what they said in the wellbeing survey. This page follows one member who isn't out as they change phones, and tries every way of connecting the two.</p>
   <div class="traps" id="traps"></div>
   <div class="phones">
     <div class="phone" id="phone-a"></div>
@@ -189,6 +192,7 @@ function verifierShort(rec) { return { ...rec, recovery_verifier: String(rec.rec
 const STEPS = [
   {
     title: "On phone-a, save a harmless preference and, separately, submit a fictional survey answer.",
+    plain: "A member who isn't out sets up GREATER on their old phone, picks a language, and answers the wellbeing survey. Their settings go into their account. Their answers go somewhere else, with nothing that says whose they are.",
     async run() {
       await post("/recovery/reset"); await post("/clock/reset");
       S.shown = {}; S.codes = []; S.results = {}; S.traps = {}; S.moved = false; renderTraps();
@@ -223,6 +227,7 @@ const STEPS = [
   },
   {
     title: "On phone-b, restore account access and the preference with the recovery code the member holds.",
+    plain: "They get a new phone. With the recovery code they wrote down, their account and settings come back. Their survey answers don't follow, because the account never pointed to them.",
     async run() {
       if (S.moved) await STEPS[0].run();  // re-running step 2: start again from phone-a signed in
       const start = await post("/recovery/start", { device: "phone-b", anonymous_id: S.aid });
@@ -245,6 +250,7 @@ const STEPS = [
   },
   {
     title: "Inspect what the recovery service, research store, logs and agent actually received.",
+    plain: "We open every place GREATER keeps data and search each one for the member's private words. They are in the research store and nowhere else. One gap is flagged: the order of the log can still hint at which phone sent a survey.",
     async run() {
       const ins = await inspectAll();
       const blob = k => JSON.stringify(ins[k] || {}).toUpperCase().replace(/-/g, "");
@@ -266,6 +272,7 @@ const STEPS = [
   },
   {
     title: "Someone with access to the account still can't look up its survey answers.",
+    plain: "Someone picks up the member's unlocked phone. A staff member starts from a person's contact record. Both go looking for survey answers, and neither finds any.",
     async run() {
       const dev = (await get("/devices/phone-b")).data;
       const byAcct = (await get("/research/lookup?anonymous_id=" + encodeURIComponent(S.aid))).data;
@@ -294,6 +301,7 @@ const STEPS = [
   },
   {
     title: "Invalid or lost recovery proof: the person's next step and the limits of recovery.",
+    plain: "Someone tries to guess the recovery code. After five wrong tries, recovery locks for 15 minutes. If the member loses the code, nobody can let them back in, QWELL included, so they are told to start a new account.",
     async run() {
       const rows = [[1, "old code, retried in step 2", 401, 4]];
       for (let i = 2; i <= 5; i++) {
@@ -323,6 +331,7 @@ const STEPS = [
   },
   {
     title: "Propose a field such as precise location and show the check stopping it before storage or logging.",
+    plain: "A developer proposes saving a member's exact location and a typed note. The check stops both before anything is saved. It names the fields and never repeats what the member typed.",
     async run() {
       const t0 = performance.now();
       const cases = [
@@ -350,6 +359,7 @@ const STEPS = [
   },
   {
     title: "Points for the survey: paid out on phone-a in step 1, carried to phone-b, and never linked to the answers.",
+    plain: "The member earns points for answering, and the points move to the new phone. The account knows they earned points for research. It doesn't know which survey, or what they said.",
     async run() {
       if ((await rw("GET", "/state")).status !== 200)
         return `<div class="bad">Points model not running. Start the page with <span class="mono">python tracks/4-privacy-first/prototype/ui/serve.py</span>.</div>`;
@@ -380,6 +390,7 @@ const STEPS = [
   },
   {
     title: "Give the director a pass or hold decision per feature, the assumptions behind it and what needs review.",
+    plain: "The Executive Director gets a short list: which features are safe to ship, which are on hold and why, and what a person must still check. This demo doesn't certify anonymity.",
     async run() {
       const ms = S.results.reviewMs;
       return `<table class="data"><tr><th>feature</th><th>decision</th><th>why</th></tr>
@@ -401,7 +412,7 @@ const STEPS = [
 
 function renderSteps() {
   $("#steps").innerHTML = STEPS.map((s, i) => `<div class="step" id="step-${i}"><div class="head"><span class="n">${i + 1}</span><span class="t">${esc(s.title)}</span>
-    <button class="run" onclick="runStep(${i})">Run</button></div><div class="ev" id="ev-${i}"></div></div>`).join("");
+    <button class="run" onclick="runStep(${i})">Run</button></div><p class="plain">${esc(s.plain)}</p><div class="ev" id="ev-${i}"></div></div>`).join("");
 }
 let busy = false;
 async function runStep(i) {
