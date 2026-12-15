@@ -5,13 +5,12 @@ One page that walks the seven steps of the full brief, plus the rewards open ite
 ## Run
 
 ```bash
-python mock-api/server.py                                   # terminal 1: mock on http://127.0.0.1:8787
-python tracks/4-privacy-first/prototype/ui/serve.py         # terminal 2: page on http://127.0.0.1:8765
+python tracks/4-privacy-first/prototype/ui/serve.py
 ```
 
-Open http://127.0.0.1:8765. The page finds the mock on 8787 or 8799 by itself; add `?api=http://127.0.0.1:PORT` for any other port. Any static server works for the page itself, e.g. `python -m http.server 8765 --directory tracks/4-privacy-first/prototype/ui`.
+Open http://127.0.0.1:8765, not the file on disk: a page opened as a file can't reach the mock, so it jumps to that address. `serve.py` uses a mock already running on `MOCK_API`, 8787 or 8799, or starts `mock-api/server.py` itself and stops it on exit. The page reaches the mock through `/mock/*` on the same address, so there's no port to match. `?api=http://127.0.0.1:PORT` still points it at a mock of your choice.
 
-Press **Run** on each step, or **Run all steps**. **Reset** clears the mock (`/recovery/reset`, `/clock/reset`) for a clean start.
+Press **Run** on each step, or **Run all steps**. **Reset** clears the mock (`/recovery/reset`, `/clock/reset`) and the rewards model for a clean start.
 
 ## The steps
 

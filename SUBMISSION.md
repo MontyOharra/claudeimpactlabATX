@@ -65,6 +65,12 @@ Everything built at the Impact Lab is open source and donated to QWELL. This fil
   9. `recovery_phrase.py --demo`: a way back in without an email (GREATER's open question 1). The handle can't collide (unique HMAC index), the secret is random words, nothing personal is collected, and waits cap at 30 s instead of a 15-minute lockout.
   10. `profile_backup.py --demo`, then `review.py proposals/profile_backup.json`: profile answers move to a new phone in an encrypted box the server stores but can't open (GREATER's open question 2). Survey answers still never move. The review says HOLD on purpose: the stored record gains a `profile_backup` field the policy doesn't list, so the CTO decides whether to add it, and it should be opt-in.
   11. `director_update.py --rerun`: one page for the Executive Director with a decision per feature, progress, what needs their judgment and the next actions.
+- **The same demo on one page, which we present live** (`tracks/4-privacy-first/prototype/ui/`, pull request #8):
+  - Run `python tracks/4-privacy-first/prototype/ui/serve.py` and open http://127.0.0.1:8765. It uses a running mock or starts one itself, so this one command is enough.
+  - Two phone cards show the move. The arrow between them lists what moved with the recovery code (account, preference, points) and what never did (the old code, survey answers).
+  - Eight steps follow the track README, plus the points open item. Each has a Run button and shows the raw evidence underneath: the requests, what each store holds, the log table with the timing row highlighted, a search for all six markers, both recovery codes and the account ID, and the checks.
+  - **Run all steps** plays it end to end, and **Reset** returns the mock to a clean start.
+  - Standard library only. `serve.py` serves the page and puts `anon_credit.py` behind `/api/rewards/*` for the points step.
 - **Planted cases handled:**
   - `DEMO_PRIVATE_17` stays in the research store only, and all six markers are searched everywhere.
   - The timing link in the shared log is detected, then mitigated with `--outbox`. What remains is stated, not hidden.
@@ -92,6 +98,7 @@ The four things the QWELL team asks every team to show:
   python mock-api/server.py          # leave running
   python tracks/4-privacy-first/prototype/minimum_demo.py
   python tracks/4-privacy-first/prototype/demo.py
+  python tracks/4-privacy-first/prototype/ui/serve.py   # second terminal: the presenter page on http://127.0.0.1:8765
   ```
 - **Where settings live:**
   - The field rules are `data/privacy/recovery/field_policy.json`, which `privacy_gate.py` reads. To approve a new field, change the policy on purpose, then review it.

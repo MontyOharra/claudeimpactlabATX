@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Serve the Track 4 phone UI and put the anonymous-rewards model behind HTTP.
 
-    python tracks/4-privacy-first/prototype/ui/serve.py            # http://127.0.0.1:8765
+    python tracks/4-privacy-first/prototype/ui/serve.py            # http://127.0.0.1:8765 (starts the mock if needed)
     python tracks/4-privacy-first/prototype/ui/serve.py --port 9000
 
-The mock API (python mock-api/server.py) still handles accounts, recovery and the survey. This
-server adds the rewards routes the UI calls, backed by ../anon_credit.py (RSA blind signatures):
+One command is enough: if no mock API answers on MOCK_API, 8787 or 8799, this starts
+mock-api/server.py itself (and stops it on exit). The page reaches the mock through /mock/* on this
+same address, so it never has to guess a port. This server also adds the rewards routes the UI
+calls, backed by ../anon_credit.py (RSA blind signatures):
 
     POST /api/rewards/token   {device, account, date}  the signed-in phone gets this week's token
     POST /api/rewards/spend   {device, survey_id}      the phone spends it with its survey; gets a blind credit
@@ -21,21 +23,67 @@ anon_credit.py. Standard library only. State lives in memory.
 from __future__ import annotations
 
 import argparse
+import atexit
 import datetime as dt
 import json
+import os
+import subprocess
 import sys
 import threading
+import time
+import urllib.error
+import urllib.request
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[3]
 sys.path.insert(0, str(HERE.parent))
 import anon_credit as ac  # noqa: E402
 
 BITS = 2048
 LOCK = threading.Lock()
 S: dict = {}
+MOCK = {"base": None, "proc": None}
+
+
+def _answers(base: str) -> bool:
+    try:
+        with urllib.request.urlopen(base + "/clock", timeout=1.5) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def find_or_start_mock() -> str:
+    env = os.environ.get("MOCK_API", "").rstrip("/")
+    for base in ([env] if env else []) + ["http://127.0.0.1:8787", "http://127.0.0.1:8799"]:
+        if _answers(base):
+            return base
+    base = env or "http://127.0.0.1:8787"
+    port = base.rsplit(":", 1)[-1]
+    print(f"No mock API answering, so starting mock-api/server.py on port {port} ...", flush=True)
+    MOCK["proc"] = subprocess.Popen([sys.executable, str(REPO / "mock-api" / "server.py"), "--port", port],
+                                    cwd=str(REPO), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    atexit.register(MOCK["proc"].terminate)
+    for _ in range(40):
+        if _answers(base):
+            return base
+        time.sleep(0.25)
+    raise SystemExit(f"Couldn't start the mock on {base}. Run: python mock-api/server.py")
+
+
+def proxy(method: str, path: str, raw: bytes | None) -> tuple[int, bytes, str]:
+    req = urllib.request.Request(MOCK["base"] + path, data=raw, method=method,
+                                 headers={"Content-Type": "application/json"} if raw is not None else {})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return r.status, r.read(), r.headers.get("Content-Type", "application/json")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read(), e.headers.get("Content-Type", "application/json")
+    except Exception:
+        return 502, json.dumps({"error": "mock not reachable", "mock": MOCK["base"]}).encode(), "application/json"
 
 
 def reset() -> None:
@@ -142,13 +190,26 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _proxy(self, method: str, raw: bytes | None) -> None:
+        status, body, ctype = proxy(method, self.path[len("/mock"):] or "/", raw)
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
+        if self.path.startswith("/mock/"):
+            return self._proxy("GET", None)
         if self.path.startswith("/api/"):
             return self._json(*route("GET", self.path.split("?")[0], {}))
         return super().do_GET()
 
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
+        if self.path.startswith("/mock/"):
+            return self._proxy("POST", self.rfile.read(n) if n else b"{}")
         try:
             body = json.loads(self.rfile.read(n) or b"{}")
         except ValueError:
@@ -170,10 +231,12 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--port", type=int, default=8765)
     a = ap.parse_args(argv)
+    MOCK["base"] = find_or_start_mock()
+    print(f"Mock API: {MOCK['base']} (the page reaches it through /mock/*)", flush=True)
     print(f"Generating the research store's {BITS}-bit credit key ...", flush=True)
     reset()
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), partial(Handler, directory=str(HERE)))
-    print(f"Phone UI + rewards on http://127.0.0.1:{a.port}  (start the mock too: python mock-api/server.py)", flush=True)
+    print(f"Open http://127.0.0.1:{a.port}", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

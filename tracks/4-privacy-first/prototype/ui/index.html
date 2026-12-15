@@ -96,7 +96,7 @@ async function api(method, path, body) {
     $("#dot").className = "dot ok"; $("#conn").textContent = "mock connected";
     return { status: r.status, data: await r.json().catch(() => ({})) };
   } catch {
-    $("#dot").className = "dot"; $("#conn").textContent = "mock not reachable: run python mock-api/server.py";
+    $("#dot").className = "dot"; $("#conn").innerHTML = 'mock not reachable: run <code>python tracks/4-privacy-first/prototype/ui/serve.py</code> (it starts the mock too), then open <a href="http://127.0.0.1:8765/">http://127.0.0.1:8765</a>';
     throw new Error("mock not reachable");
   }
 }
@@ -359,15 +359,17 @@ async function reset() {
 }
 
 async function findMock() {
-  // Use ?api= if given; otherwise try the usual mock ports and take the first that answers.
+  // ?api= wins. Served by serve.py, the mock is on this same address under /mock. Otherwise try the usual ports.
   const q = new URLSearchParams(location.search).get("api");
-  const tries = q ? [q] : ["http://127.0.0.1:8787", "http://127.0.0.1:8799"];
+  const tries = q ? [q] : [...(location.protocol.startsWith("http") ? [location.origin + "/mock"] : []), "http://127.0.0.1:8787", "http://127.0.0.1:8799"];
   for (const base of tries) {
     try { const r = await fetch(base.replace(/\/$/, "") + "/clock", { signal: AbortSignal.timeout(1500) }); if (r.ok) return base.replace(/\/$/, ""); } catch { }
   }
   return tries[0].replace(/\/$/, "");
 }
 (async function boot() {
+  // Opened as a file from disk, the page can't reach the mock: go to the served address instead.
+  if (!location.protocol.startsWith("http")) { location.replace("http://127.0.0.1:8765/"); }
   $("#all").onclick = runAll; $("#reset").onclick = reset;
   renderSteps();
   S.api = await findMock();
