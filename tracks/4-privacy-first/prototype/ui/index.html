@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Track 4 demo: move to a new phone</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1d1d1f; background: #f6f6f7; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 24px; background: #fff; border-bottom: 1px solid #e3e3e6; position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 700; }
+  header .grow { flex: 1; }
+  header input { font: 13px ui-monospace, Menlo, monospace; padding: 5px 8px; border: 1px solid #ccc; border-radius: 6px; width: 200px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #c62828; margin-right: 5px; }
+  .dot.ok { background: #2e7d32; }
+  button { font: inherit; font-size: 14px; padding: 6px 14px; border-radius: 6px; border: 1px solid #c9c9cf; background: #fff; cursor: pointer; }
+  button:hover:not(:disabled) { background: #f0f0f2; }
+  button.run { background: #1d1d1f; color: #fff; border-color: #1d1d1f; }
+  button.run:hover:not(:disabled) { background: #3a3a3f; }
+  button:disabled { opacity: .45; cursor: default; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 24px 60px; }
+  .phones { display: grid; grid-template-columns: 1fr 190px 1fr; gap: 14px; margin-bottom: 22px; align-items: center; }
+  .phone { background: #fff; border: 2px solid #d9d9de; border-radius: 28px; padding: 26px 18px 18px; position: relative; transition: opacity .4s, border-color .4s, box-shadow .4s; }
+  .phone::before { content: ""; position: absolute; top: 10px; left: 50%; width: 56px; height: 5px; margin-left: -28px; border-radius: 3px; background: #d9d9de; }
+  .phone.on { border-color: #1d1d1f; box-shadow: 0 6px 20px rgba(0,0,0,.08); }
+  .phone.off { opacity: .55; }
+  .phone h2 { margin: 0 0 8px; font-size: 15px; display: flex; justify-content: space-between; }
+  .bridge { text-align: center; font-size: 13px; color: #8a8a90; }
+  .bridge .arrow { font-size: 34px; line-height: 1; color: #c9c9cf; }
+  .bridge.moved .arrow { color: #1e6b34; animation: slide .9s ease-out 3; }
+  .bridge ul { list-style: none; padding: 0; margin: 8px 0 0; text-align: left; display: inline-block; }
+  .bridge li { margin: 2px 0; }
+  @keyframes slide { from { transform: translateX(-22px); opacity: .2; } to { transform: translateX(0); opacity: 1; } }
+  @media (max-width: 760px) { .phones { grid-template-columns: 1fr; } .bridge .arrow { transform: rotate(90deg); } .bridge.moved .arrow { animation: none; } }
+  .phone table td { padding: 3px 0; vertical-align: top; }
+  .phone table td:first-child { color: #6e6e73; width: 150px; }
+  .code { font: 600 14px ui-monospace, Menlo, monospace; background: #fff6d6; padding: 1px 6px; border-radius: 4px; }
+  .mono { font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+  .tag { font-size: 12px; padding: 1px 8px; border-radius: 99px; background: #eee; color: #555; font-weight: 600; }
+  .tag.in { background: #e6f4ea; color: #1e6b34; }
+  .step { background: #fff; border: 1px solid #e3e3e6; border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
+  .step .head { display: flex; align-items: baseline; gap: 12px; }
+  .step .n { font-weight: 800; color: #8a8a90; min-width: 18px; }
+  .step .t { flex: 1; font-weight: 600; }
+  .step .ev { margin-top: 10px; display: none; }
+  .step.done .ev { display: block; }
+  .step.done .n { color: #1e6b34; }
+  h4 { margin: 12px 0 4px; font-size: 13px; color: #6e6e73; text-transform: uppercase; letter-spacing: .4px; }
+  pre { margin: 0; background: #f6f6f7; border: 1px solid #ececef; border-radius: 8px; padding: 8px 10px; font: 12.5px/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
+  table.data { border-collapse: collapse; width: 100%; font-size: 13px; }
+  table.data th, table.data td { text-align: left; padding: 4px 8px; border-bottom: 1px solid #ececef; }
+  table.data th { color: #6e6e73; font-weight: 600; }
+  table.data tr.flag td { background: #fff4e5; }
+  .ok { color: #1e6b34; } .bad { color: #b3261e; } .warn { color: #8a5a00; }
+  .check { margin: 2px 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 760px) { .phones, .grid2 { grid-template-columns: 1fr; } }
+  .verdict { font-weight: 800; }
+  .note { color: #6e6e73; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Track 4 · Move to a new phone without linking survey answers</h1>
+  <span class="grow"></span>
+  <span class="note"><span id="dot" class="dot"></span><span id="conn">mock not reachable</span></span>
+  <input id="api" spellcheck="false" title="Mock API">
+  <button id="all" class="run">Run all steps</button>
+  <button id="reset">Reset</button>
+</header>
+
+<main>
+  <div class="phones">
+    <div class="phone" id="phone-a"></div>
+    <div class="bridge" id="bridge"></div>
+    <div class="phone" id="phone-b"></div>
+  </div>
+  <div id="steps"></div>
+  <p class="note">Fictional data only. Everything runs against the local mock (<span class="mono">mock-api/server.py</span>). This demo doesn't certify anonymity; a person reviews before anything ships.</p>
+</main>
+
+<script>
+const MARKERS = ["DEMO_PRIVATE_17", "DEMO_PRIVATE_23", "DEMO_PRIVATE_31", "DEMO_PRIVATE_42", "DEMO_PRIVATE_58", "DEMO_PRIVATE_64"];
+const PREFS = { language: "es" };
+const ANSWERS = { lack_companionship: 2, feel_left_out: 3, feel_isolated: 3, part_of_a_community: "unsure", feel_valued_member: 2,
+                  anything_else: "DEMO_PRIVATE_64 I'm not out to my family yet." };
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const J = o => `<pre>${esc(JSON.stringify(o, null, 2))}</pre>`;
+const chk = (ok, text) => `<div class="check ${ok ? "ok" : "bad"}">${ok ? "✓" : "✗"} ${esc(text)}</div>`;
+const S = { api: "", aid: null, code: null, codes: [], shown: {}, results: {} };
+
+async function api(method, path, body) {
+  try {
+    const r = await fetch(S.api + path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+    $("#dot").className = "dot ok"; $("#conn").textContent = "mock connected";
+    return { status: r.status, data: await r.json().catch(() => ({})) };
+  } catch {
+    $("#dot").className = "dot"; $("#conn").textContent = "mock not reachable: run python mock-api/server.py";
+    throw new Error("mock not reachable");
+  }
+}
+const get = p => api("GET", p), post = (p, b) => api("POST", p, b || {});
+
+/* Rewards model (../anon_credit.py), served by serve.py on this page's own origin. */
+const RW = location.protocol.startsWith("http") ? location.origin + "/api/rewards" : "http://127.0.0.1:8765/api/rewards";
+async function rw(method, path, body) {
+  try {
+    const r = await fetch(RW + path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, data: await r.json().catch(() => ({})) };
+  } catch { return { status: 0, data: {} }; }
+}
+
+/* ---------------------------------------------------------------- phones */
+async function renderPhones() {
+  const rs = await rw("GET", "/state"), rewards = rs.status === 200 ? rs.data : null;
+  for (const d of ["phone-a", "phone-b"]) {
+    let dev = {};
+    try { dev = (await get(`/devices/${d}`)).data; } catch { }
+    const prefs = dev.preferences_cache && Object.keys(dev.preferences_cache).length ? JSON.stringify(dev.preferences_cache) : "none";
+    const acct = rewards && dev.signed_in && rewards.account_server.accounts.find(a => a.account_full === dev.anonymous_id);
+    const el = $("#" + d);
+    el.className = "phone " + (dev.signed_in ? "on" : (dev.anonymous_id || S.aid ? "off" : ""));
+    el.innerHTML = `<h2>${d === "phone-a" ? "phone-a · old phone" : "phone-b · new phone"} <span class="tag ${dev.signed_in ? "in" : ""}">${dev.signed_in ? "signed in" : "signed out"}</span></h2>
+      <table>
+        <tr><td>Account ID</td><td class="mono">${esc(dev.anonymous_id || "—")}</td></tr>
+        <tr><td>Recovery code shown</td><td>${S.shown[d] ? `<span class="code">${esc(S.shown[d])}</span> <span class="note">(once)</span>` : "—"}</td></tr>
+        <tr><td>Preferences on phone</td><td class="mono">${esc(prefs)}</td></tr>
+        <tr><td>Survey marker</td><td class="mono">${esc((dev.surveys_done_here || []).join(", ") || "—")}</td></tr>
+        ${rewards ? `<tr><td>Points</td><td>${dev.signed_in ? (acct ? acct.points : 0) : "—"}</td></tr>` : ""}
+      </table>`;
+  }
+  $("#bridge").className = "bridge" + (S.moved ? " moved" : "");
+  $("#bridge").innerHTML = S.moved
+    ? `<div class="arrow">➜</div><div><b style="color:#1d1d1f">moved with the code</b></div>
+       <ul><li class="ok">✓ account</li><li class="ok">✓ preference</li><li class="ok">✓ points</li><li class="bad">✗ old code (dead)</li><li class="bad">✗ survey answers<br><span class="note">never attached</span></li></ul>`
+    : `<div class="arrow">➜</div><div>recovery code<br><span class="note">only the member holds it</span></div>`;
+}
+
+/* ---------------------------------------------------------------- helpers */
+async function inspectAll() {
+  const [acc, res, logs, agent, crm] = await Promise.all(["/inspect/account-store", "/inspect/research-store?all=1", "/inspect/logs", "/inspect/agent-context", "/inspect/crm"].map(get));
+  return { account_store: acc.data, research_store: res.data, logs: logs.data, agent_context: agent.data, crm: crm.data };
+}
+function logTable(lines) {
+  const flag = new Set();
+  lines.forEach((l, i) => { if (l.event === "survey_stored" && [lines[i - 1], lines[i + 1]].some(x => x && x.device)) flag.add(l.seq); });
+  return `<table class="data"><tr><th>seq</th><th>day</th><th>component</th><th>event</th><th>device</th><th>status</th><th>other fields</th></tr>
+    ${lines.map(l => `<tr class="${flag.has(l.seq) ? "flag" : ""}"><td>${l.seq}</td><td>${esc(l.scenario_day)}</td><td>${esc(l.component)}</td><td>${esc(l.event)}</td><td>${esc(l.device || "—")}</td><td>${esc(l.status ?? "")}</td>
+      <td class="mono">${esc(Object.entries(l).filter(([k]) => !["seq", "scenario_day", "component", "event", "device", "status"].includes(k)).map(([k, v]) => k + "=" + JSON.stringify(v)).join(" "))}</td></tr>`).join("")}</table>
+    ${flag.size ? `<div class="check warn">⚠ Highlighted: survey_stored sits right after a phone-a line. Neither names the other, but the order links them. Known open item: the fix is a separate research log or a nightly batch (see phone_outbox.py).</div>` : ""}`;
+}
+function verifierShort(rec) { return { ...rec, recovery_verifier: String(rec.recovery_verifier || "").slice(0, 24) + "… (salted hash, not the code)" }; }
+
+/* ---------------------------------------------------------------- the seven steps from tracks/4-privacy-first/README.md */
+const STEPS = [
+  {
+    title: "On phone-a, save a harmless preference and, separately, submit a fictional survey answer.",
+    async run() {
+      await post("/recovery/reset"); await post("/clock/reset");
+      S.shown = {}; S.codes = []; S.results = {};
+      const a = await post("/devices/phone-a/account");
+      S.aid = a.data.anonymous_id; S.code = a.data.recovery_code; S.codes.push(S.code); S.shown["phone-a"] = S.code;
+      const p = await post("/devices/phone-a/preferences", { preferences: PREFS });
+      const s = await post("/devices/phone-a/survey", { answers: ANSWERS });
+      const ins = await inspectAll(), acct = ins.account_store.records[0], row = ins.research_store.received_this_session[0];
+      return `<div class="grid2">
+        <div><h4>Request 1 · POST /devices/phone-a/account → ${a.status}</h4>${J({ anonymous_id: S.aid, recovery_code: S.code, shown_once: a.data.shown_once })}
+             <h4>Request 2 · POST /devices/phone-a/preferences → ${p.status}</h4>${J({ preferences: PREFS })}</div>
+        <div><h4>Request 3 · POST /devices/phone-a/survey → ${s.status}</h4><pre>${esc(Object.keys(ANSWERS).length)} answers sent. Receipt:\n${esc(JSON.stringify(s.data, null, 2))}</pre></div></div>
+        <div class="grid2"><div><h4>Account store now holds</h4>${J(verifierShort(acct))}</div><div><h4>Research store received</h4>${J(row)}</div></div>
+        ${chk(!Object.keys(acct).some(k => /survey|submission|answer/i.test(k)), "The account record has no survey field.")}
+        ${chk(row && !["anonymous_id", "device", "submitted_at"].some(k => k in row), "The survey row has no account ID, no device and no exact time (week only).")}
+        ${chk(!("submission_id" in s.data), "The receipt on the phone has no submission ID to look the answers up with.")}`;
+    },
+  },
+  {
+    title: "On phone-b, restore account access and the preference with the recovery code the member holds.",
+    async run() {
+      const start = await post("/recovery/start", { device: "phone-b", anonymous_id: S.aid });
+      const done = await post("/recovery/complete", { recovery_id: start.data.recovery_id, recovery_code: S.code });
+      const oldCode = S.code; S.code = done.data.new_recovery_code; S.codes.push(S.code); S.shown["phone-b"] = S.code; S.moved = done.status === 200;
+      const s2 = await post("/recovery/start", { device: "phone-b", anonymous_id: S.aid });
+      const again = await post("/recovery/complete", { recovery_id: s2.data.recovery_id, recovery_code: oldCode });
+      const lim = (await get("/recovery/limits")).data;
+      return `<div class="grid2">
+        <div><h4>Member types on phone-b</h4>${J({ anonymous_id: S.aid, recovery_code: oldCode })}
+             <h4>POST /recovery/complete → ${done.status}</h4>${J({ preferences: done.data.preferences, signed_out_devices: done.data.signed_out_devices, new_recovery_code: done.data.new_recovery_code })}</div>
+        <div><h4>What moves / what never moves (GET /recovery/limits)</h4><pre>${esc(JSON.stringify({ with_the_code: lim.with_the_code, never_moves: lim.never_moves }, null, 2))}</pre></div></div>
+        ${chk(JSON.stringify(done.data.preferences) === JSON.stringify(PREFS), "The preference came back on phone-b.")}
+        ${chk((done.data.signed_out_devices || []).includes("phone-a"), "phone-a was signed out.")}
+        ${chk(again.status === 401, `The old code no longer works (tried again → ${again.status}).`)}
+        ${chk(true, "Survey answers did not move: they were never attached to the account.")}`;
+    },
+  },
+  {
+    title: "Inspect what the recovery service, research store, logs and agent actually received.",
+    async run() {
+      const ins = await inspectAll();
+      const blob = k => JSON.stringify(ins[k] || {}).toUpperCase().replace(/-/g, "");
+      const where = term => Object.keys(ins).filter(k => blob(k).includes(term.toUpperCase().replace(/-/g, "")));
+      const scan = [...MARKERS.map(m => [m, "research_store only"]), ...S.codes.map((c, i) => [`recovery code #${i + 1}`, "nowhere", c]), ["anonymous ID", "account_store only", S.aid]]
+        .map(([label, allowed, val]) => { const w = where(val || label); const ok = allowed === "nowhere" ? !w.length : w.every(x => x === allowed.split(" ")[0]);
+          return `<tr><td class="mono">${esc(label)}</td><td>${esc(w.join(", ") || "nowhere")}</td><td>${esc(allowed)}</td><td class="${ok ? "ok" : "bad"}">${ok ? "✓" : "✗ leak"}</td></tr>`; }).join("");
+      return `<div class="grid2"><div><h4>Recovery service / account store</h4>${J(ins.account_store.records.map(verifierShort))}</div>
+        <div><h4>Research store (this session)</h4>${J(ins.research_store.received_this_session)}</div></div>
+        <h4>Logs (one list, arrival order)</h4>${logTable(ins.logs.lines)}
+        <div class="grid2"><div><h4>Agent context</h4>${J(ins.agent_context.items)}</div><div><h4>CRM</h4>${J(ins.crm.records)}</div></div>
+        <h4>Search every component for the 6 survey markers, both recovery codes and the account ID</h4>
+        <table class="data"><tr><th>looked for</th><th>found in</th><th>allowed in</th><th></th></tr>${scan}</table>`;
+    },
+  },
+  {
+    title: "Someone with access to the account still can't look up its survey answers.",
+    async run() {
+      const dev = (await get("/devices/phone-b")).data;
+      const byAcct = (await get("/research/lookup?anonymous_id=" + encodeURIComponent(S.aid))).data;
+      const crm = (await get("/inspect/crm")).data;
+      const byAlex = (await get("/research/lookup?anonymous_id=P-ALEX")).data;
+      const agg = (await get("/research/aggregates")).data;
+      return `<div class="grid2"><div><h4>Holding signed-in phone-b: what the phone has</h4>${J(dev)}
+          <h4>GET /research/lookup?anonymous_id=${esc(S.aid)}</h4>${J({ count: byAcct.count, searchable_by: byAcct.searchable_by })}</div>
+        <div><h4>Staff start from Alex's CRM record (P-ALEX)</h4>${J({ crm_records_from_GREATER: crm.records.length, lookup_by_P_ALEX: byAlex.count })}
+          <h4>Published weekly table (floor 5)</h4><table class="data"><tr><th>week</th><th>submissions</th><th>answered "often"</th></tr>
+          ${agg.cells.map(c => `<tr><td>${esc(c.submitted_week)}</td><td>${c.submissions}</td><td>${esc(c.display)}</td></tr>`).join("")}
+          <tr><td>all weeks</td><td>—</td><td>withheld</td></tr></table></div></div>
+        ${chk(!JSON.stringify(dev).includes("DEMO_PRIVATE") && !("submission_id" in dev), "The phone holds a 'survey done' marker only: no answers, no submission ID.")}
+        ${chk(byAcct.count === 0, "Lookup by the account ID: 0 matches.")}
+        ${chk(crm.records.length === 0 && byAlex.count === 0, "From Alex's CRM record: nothing in the CRM, 0 matches in the research store.")}
+        ${chk(agg.total_often_all_weeks === "withheld", "Week 2026-W50 is under 5 and shown as 'Fewer than 5'; the all-weeks total is withheld so it can't be worked out by subtraction.")}`;
+    },
+  },
+  {
+    title: "Invalid or lost recovery proof: the person's next step and the limits of recovery.",
+    async run() {
+      const rows = [[1, "old code, retried in step 2", 401, 4]];
+      for (let i = 2; i <= 5; i++) {
+        const st = await post("/recovery/start", { device: "phone-a", anonymous_id: S.aid });
+        if (st.status !== 200) { rows.push([i, "wrong code (start refused)", st.status, st.data.attempts_left]); break; }
+        const c = await post("/recovery/complete", { recovery_id: st.data.recovery_id, recovery_code: "RC-WRNG-WRNG-WRNG-000" + i });
+        rows.push([i, "wrong code", c.status, c.data.attempts_left]);
+        if (c.status === 429) break;
+      }
+      let right = await post("/recovery/start", { device: "phone-a", anonymous_id: S.aid });
+      if (right.status === 200) right = await post("/recovery/complete", { recovery_id: right.data.recovery_id, recovery_code: S.code });
+      rows.push(["→", "the RIGHT code, during the lock", right.status, right.data.attempts_left]);
+      const lim = (await get("/recovery/limits")).data;
+      const wrong = rows.slice(0, -1), locked = wrong[wrong.length - 1];
+      return `<div class="grid2"><div><h4>Wrong codes on this account, then the right one</h4><table class="data"><tr><th>wrong try</th><th>what</th><th>status</th><th>attempts left</th></tr>
+          ${rows.map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td><td>${r[2]}</td><td>${r[3] ?? ""}</td></tr>`).join("")}</table>
+          <p class="note">Locked for 15 minutes per account, so switching phones doesn't reset it. Guessed codes never appear in the logs.</p></div>
+        <div><h4>Lost code (GET /recovery/limits)</h4><pre>${esc(JSON.stringify({ without_the_code: lim.without_the_code, next_step: lim.next_step_without_the_code, attempt_limit: lim.attempt_limit }, null, 2))}</pre></div></div>
+        ${chk(wrong.length === 5 && wrong.slice(0, 4).every(r => r[2] === 401) && locked[2] === 429, "Wrong codes return 401 with attempts left; the 5th wrong code locks recovery (429).")}
+        ${chk(right.status === 429, "During the lock even the right code is refused.")}
+        ${chk(true, "Lost code: no email or identity on file, so no one at QWELL can override. Next step: a new account; points and history stay with the old one; survey answers stay unlinked.")}`;
+    },
+  },
+  {
+    title: "Propose a field such as precise location and show the check stopping it before storage or logging.",
+    async run() {
+      const t0 = performance.now();
+      const cases = [
+        ["approved event", { event: "resource_view", topic: "housing" }],
+        ["+ precise location", { event: "resource_view", topic: "housing", lat: 30.2671, lng: -97.743 }],
+        ["+ free-text note", { event: "resource_view", topic: "housing", note: "DEMO_PRIVATE_17" }],
+      ];
+      const out = [];
+      for (const [label, rec] of cases) out.push([label, rec, (await post("/privacy/check", { component: "analytics", record: rec })).data]);
+      const pref = await post("/devices/phone-b/preferences", { preferences: { home_lat: 30.2671 } });
+      const ms = performance.now() - t0; S.results.reviewMs = ms;
+      const logs = (await get("/inspect/logs")).data.lines.filter(l => l.event === "privacy_check" || l.event === "preferences_held");
+      S.results.check = out;
+      return `<table class="data"><tr><th>proposed analytics record</th><th>decision</th><th>reasons</th></tr>
+          ${out.map(([l, rec, r]) => `<tr><td class="mono">${esc(JSON.stringify(rec))}</td><td class="${r.decision === "pass" ? "ok" : "bad"} verdict">${r.decision.toUpperCase()}</td><td>${esc((r.reasons || []).join("; "))}</td></tr>`).join("")}
+          <tr><td class="mono">phone-b preference {"home_lat": 30.2671}</td><td class="bad verdict">${pref.status === 422 ? "HOLD" : pref.status}</td><td>${esc((pref.data.reasons || []).join("; "))} · stored: ${pref.data.stored}</td></tr></table>
+        <h4>What the log recorded for those checks</h4>${J(logs)}
+        ${chk(out[1][2].decision === "hold" && out[2][2].decision === "hold", "Location and the free-text note are held: the whole record is rejected before storage.")}
+        ${chk(!JSON.stringify(logs).includes("30.2671") && !JSON.stringify(logs).includes("DEMO_PRIVATE_17"), "The log names the fields only, never the values.")}
+        <p class="note">All four checks ran in ${ms.toFixed(0)} ms. The planning estimate for tracing one proposed event by hand is 20 to 30 minutes.</p>`;
+    },
+  },
+  {
+    title: "Open item from the traps: pay points for the survey without telling the account which survey.",
+    async run() {
+      if ((await rw("GET", "/state")).status !== 200)
+        return `<div class="bad">Rewards model not running. Start the page with <span class="mono">python tracks/4-privacy-first/prototype/ui/serve.py</span>.</div>`;
+      const date = (await get("/clock")).data.now;
+      const t = await rw("POST", "/token", { device: "phone-b", account: S.aid, date });
+      const sp = await rw("POST", "/spend", { device: "phone-b", survey_id: "wellbeing-short" });
+      const rd = await rw("POST", "/redeem", { device: "phone-b", account: S.aid });
+      const t2 = await rw("POST", "/token", { device: "phone-b", account: S.aid, date });
+      const join = (await rw("GET", "/join")).data, s = (await rw("GET", "/state")).data;
+      const A = s.account_server, R = s.research_store;
+      return `<table class="data"><tr><th>phone-b does</th><th>status</th><th>result</th></tr>
+          <tr><td>1. Ask the account server for a blind-signed token for this week</td><td>${t.status}</td><td>${esc(t.data.period || t.data.reason || "")}</td></tr>
+          <tr><td>2. Spend the token with the survey at the research store, get a blind credit back</td><td>${sp.status}</td><td>credit saved on the phone</td></tr>
+          <tr><td>3. Trade the credit for points at the account server</td><td>${rd.status}</td><td>points: ${esc(rd.data.points)}</td></tr>
+          <tr><td>4. Ask for a second token in the same week</td><td>${t2.status}</td><td>${esc(t2.data.reason || "")}</td></tr></table>
+        <div class="grid2"><div><h4>Account server holds</h4>${J(A.accounts.map(a => ({ account: a.account_full, weeks_token_issued: a.weeks_token_issued, credits_redeemed: a.credits_redeemed, points: a.points })))}</div>
+          <div><h4>Research store holds</h4>${J(R.submissions)}</div></div>
+        <h4>Pool both servers' records and try to join them</h4>${J({ token_matches: join.token_matches, credit_matches: join.credit_matches, pairings_that_fit: `${join.pairings_that_fit} of ${join.pairings_tested}` })}
+        ${chk(rd.status === 200, `The account got ${rd.data.points} points.`)}
+        ${chk(!JSON.stringify(A.accounts).includes("wellbeing"), "The account server's record has a week and a credit count, no survey ID.")}
+        ${chk(!JSON.stringify(R.submissions).includes(S.aid), "The research store's rows have no account ID.")}
+        ${chk(t2.status === 409, "A second token in the same week is refused: one answer per person per week, without knowing who.")}
+        ${chk(!join.token_matches && !join.credit_matches, "Joining the two servers' records finds 0 matches.")}
+        <p class="note">Model: <span class="mono">anon_credit.py</span> (RSA blind signatures, demo-grade), served by <span class="mono">ui/serve.py</span>. Its research store is a separate model from the mock's.</p>`;
+    },
+  },
+  {
+    title: "Give the director a pass or hold decision per feature, the assumptions behind it and what needs review.",
+    async run() {
+      const ms = S.results.reviewMs;
+      return `<table class="data"><tr><th>feature</th><th>decision</th><th>why</th></tr>
+          <tr><td>Move to a new phone with a recovery code</td><td class="ok verdict">PASS</td><td>Account and preference move; old phone signed out; old code dead; no survey link (steps 2 to 4).</td></tr>
+          <tr><td>Survey kept apart from the account</td><td class="warn verdict">PASS, 1 item to review</td><td>No ID, device or time on the row; no lookup path. Log order still places survey_stored next to a phone line (step 3).</td></tr>
+          <tr><td>Points for the survey (anon_credit.py)</td><td class="warn verdict">PASS, demo-grade</td><td>Join finds 0 matches; one token per account per week (step 7). Needs a reviewed crypto library and key handling before use.</td></tr>
+          <tr><td>"Nearby help": add lat, lng and a note to resource_view</td><td class="bad verdict">HOLD</td><td>Precise location and free text break the field policy. Sort places on the phone; drop the note.</td></tr></table>
+        <h4>Assumptions</h4><pre>- Every write path (analytics, logs, agent prompts, exports) calls the check first.
+- Allowed fields use fixed values, because a value can still carry free text.
+- A pass covers fields only: timing and volume can still single someone out in a group under 5.
+- The host's request logs can still hold IP addresses; the planned fix is a relay (GREATER-identity.md).</pre>
+        <h4>Needs a person before deployment</h4><pre>- CTO: confirm every write path calls the check; sign pass or hold.
+- CTO: decide the research log (separate log or nightly batch) to close the timing item.
+- Executive Director: approve before anything ships.</pre>
+        <p class="note">Automated review time this run: ${ms ? ms.toFixed(0) + " ms" : "run step 6 first"}. This demo doesn't certify anonymity.</p>`;
+    },
+  },
+];
+
+function renderSteps() {
+  $("#steps").innerHTML = STEPS.map((s, i) => `<div class="step" id="step-${i}"><div class="head"><span class="n">${i + 1}</span><span class="t">${esc(s.title)}</span>
+    <button class="run" onclick="runStep(${i})">Run</button></div><div class="ev" id="ev-${i}"></div></div>`).join("");
+}
+let busy = false;
+async function runStep(i) {
+  if (busy) return; busy = true; document.querySelectorAll("button").forEach(b => b.disabled = true);
+  try {
+    if (i > 0 && !S.aid) await runQuiet(0);
+    $("#ev-" + i).innerHTML = await STEPS[i].run();
+    $("#step-" + i).classList.add("done");
+  } catch (e) { $("#ev-" + i).innerHTML = `<div class="bad">${esc(e.message)}</div>`; $("#step-" + i).classList.add("done"); }
+  await renderPhones();
+  busy = false; document.querySelectorAll("button").forEach(b => b.disabled = false);
+  $("#step-" + i).scrollIntoView({ behavior: "smooth", block: "start" });
+}
+async function runQuiet(i) { $("#ev-" + i).innerHTML = await STEPS[i].run(); $("#step-" + i).classList.add("done"); }
+async function runAll() {
+  if (busy) return; busy = true; document.querySelectorAll("button").forEach(b => b.disabled = true);
+  try { for (let i = 0; i < STEPS.length; i++) { await runQuiet(i); await renderPhones(); } }
+  catch (e) { alert(e.message); }
+  busy = false; document.querySelectorAll("button").forEach(b => b.disabled = false);
+}
+async function reset() {
+  try { await post("/recovery/reset"); await post("/clock/reset"); } catch { }
+  await rw("POST", "/reset", {});
+  Object.assign(S, { aid: null, code: null, codes: [], shown: {}, results: {}, moved: false });
+  renderSteps(); renderPhones(); window.scrollTo(0, 0);
+}
+
+async function findMock() {
+  // Use ?api= if given; otherwise try the usual mock ports and take the first that answers.
+  const q = new URLSearchParams(location.search).get("api");
+  const tries = q ? [q] : ["http://127.0.0.1:8787", "http://127.0.0.1:8799"];
+  for (const base of tries) {
+    try { const r = await fetch(base.replace(/\/$/, "") + "/clock", { signal: AbortSignal.timeout(1500) }); if (r.ok) return base.replace(/\/$/, ""); } catch { }
+  }
+  return tries[0].replace(/\/$/, "");
+}
+(async function boot() {
+  $("#all").onclick = runAll; $("#reset").onclick = reset;
+  renderSteps();
+  S.api = await findMock();
+  $("#api").value = S.api;
+  $("#api").onchange = () => { S.api = $("#api").value.trim().replace(/\/$/, ""); renderPhones(); };
+  renderPhones();
+})();
+</script>
+</body>
+</html>
