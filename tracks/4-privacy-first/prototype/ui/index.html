@@ -163,6 +163,15 @@ const STEPS = [
       S.aid = a.data.anonymous_id; S.code = a.data.recovery_code; S.codes.push(S.code); S.shown["phone-a"] = S.code;
       const p = await post("/devices/phone-a/preferences", { preferences: PREFS });
       const s = await post("/devices/phone-a/survey", { answers: ANSWERS });
+      // Points payout for the survey (anon_credit.py, with Monty's fix): token -> spent with the survey -> credit -> points.
+      let pay = null;
+      if ((await rw("POST", "/reset", {})).status === 200) {
+        const date = (await get("/clock")).data.now;
+        const t = await rw("POST", "/token", { device: "phone-a", account: S.aid, date });
+        const sp = await rw("POST", "/spend", { device: "phone-a", survey_id: "wellbeing-short" });
+        const rd = await rw("POST", "/redeem", { device: "phone-a", account: S.aid });
+        pay = { t, sp, rd }; S.results.payWeek = t.data.period; S.results.payDate = date;
+      }
       const ins = await inspectAll(), acct = ins.account_store.records[0], row = ins.research_store.received_this_session[0];
       return `<div class="grid2">
         <div><h4>Request 1 · POST /devices/phone-a/account → ${a.status}</h4>${J({ anonymous_id: S.aid, recovery_code: S.code, shown_once: a.data.shown_once })}
@@ -171,7 +180,12 @@ const STEPS = [
         <div class="grid2"><div><h4>Account store now holds</h4>${J(verifierShort(acct))}</div><div><h4>Research store received</h4>${J(row)}</div></div>
         ${chk(!Object.keys(acct).some(k => /survey|submission|answer/i.test(k)), "The account record has no survey field.")}
         ${chk(row && !["anonymous_id", "device", "submitted_at"].some(k => k in row), "The survey row has no account ID, no device and no exact time (week only).")}
-        ${chk(!("submission_id" in s.data), "The receipt on the phone has no submission ID to look the answers up with.")}`;
+        ${chk(!("submission_id" in s.data), "The receipt on the phone has no submission ID to look the answers up with.")}
+        ${pay ? `<h4>Points paid out for the survey</h4><table class="data"><tr><th>phone-a does</th><th>status</th><th>result</th></tr>
+          <tr><td>Gets a blind-signed token for this week from the account server</td><td>${pay.t.status}</td><td>${esc(pay.t.data.period || pay.t.data.reason)}</td></tr>
+          <tr><td>Spends it with the survey at the research store, gets a blind credit back</td><td>${pay.sp.status}</td><td>credit saved on the phone</td></tr>
+          <tr><td>Trades the credit for points at the account server</td><td>${pay.rd.status}</td><td><b>+10 · ${esc(pay.rd.data.points)} points</b></td></tr></table>
+          ${chk(pay.rd.status === 200, "Points paid out. The account server learned that a research credit was earned, not which survey or what was said.")}` : ""}`;
     },
   },
   {
@@ -289,31 +303,33 @@ const STEPS = [
     },
   },
   {
-    title: "Open item from the traps: pay points for the survey without telling the account which survey.",
+    title: "Points for the survey: paid out on phone-a in step 1, carried to phone-b, and never linked to the answers.",
     async run() {
       if ((await rw("GET", "/state")).status !== 200)
-        return `<div class="bad">Rewards model not running. Start the page with <span class="mono">python tracks/4-privacy-first/prototype/ui/serve.py</span>.</div>`;
-      const date = (await get("/clock")).data.now;
-      const t = await rw("POST", "/token", { device: "phone-b", account: S.aid, date });
-      const sp = await rw("POST", "/spend", { device: "phone-b", survey_id: "wellbeing-short" });
-      const rd = await rw("POST", "/redeem", { device: "phone-b", account: S.aid });
-      const t2 = await rw("POST", "/token", { device: "phone-b", account: S.aid, date });
+        return `<div class="bad">Points model not running. Start the page with <span class="mono">python tracks/4-privacy-first/prototype/ui/serve.py</span>.</div>`;
+      const date = S.results.payDate || (await get("/clock")).data.now;
+      const next = new Date(Date.parse(date) + 7 * 864e5).toISOString().slice(0, 10);
+      const dev = (await get("/devices/phone-b")).data;
+      const s0 = (await rw("GET", "/state")).data, mine = s0.account_server.accounts.find(a => a.account_full === dev.anonymous_id);
+      const same = await rw("POST", "/token", { device: "phone-b", account: S.aid, date });
+      const nxt = await rw("POST", "/token", { device: "phone-b", account: S.aid, date: next });
+      const back = await rw("POST", "/token", { device: "phone-b", account: S.aid, date });
       const join = (await rw("GET", "/join")).data, s = (await rw("GET", "/state")).data;
       const A = s.account_server, R = s.research_store;
-      return `<table class="data"><tr><th>phone-b does</th><th>status</th><th>result</th></tr>
-          <tr><td>1. Ask the account server for a blind-signed token for this week</td><td>${t.status}</td><td>${esc(t.data.period || t.data.reason || "")}</td></tr>
-          <tr><td>2. Spend the token with the survey at the research store, get a blind credit back</td><td>${sp.status}</td><td>credit saved on the phone</td></tr>
-          <tr><td>3. Trade the credit for points at the account server</td><td>${rd.status}</td><td>points: ${esc(rd.data.points)}</td></tr>
-          <tr><td>4. Ask for a second token in the same week</td><td>${t2.status}</td><td>${esc(t2.data.reason || "")}</td></tr></table>
-        <div class="grid2"><div><h4>Account server holds</h4>${J(A.accounts.map(a => ({ account: a.account_full, weeks_token_issued: a.weeks_token_issued, credits_redeemed: a.credits_redeemed, points: a.points })))}</div>
+      return `<div class="grid2"><div><h4>Account server holds</h4>${J(A.accounts.map(a => ({ account: a.account_full, weeks_token_issued: a.weeks_token_issued, credits_redeemed: a.credits_redeemed, points: a.points })))}</div>
           <div><h4>Research store holds</h4>${J(R.submissions)}</div></div>
+        <h4>Trying to get paid twice (phone-b, same account)</h4><table class="data"><tr><th>asks for a token for</th><th>status</th><th>result</th></tr>
+          <tr><td>the week already paid (${esc(S.results.payWeek || "")})</td><td>${same.status}</td><td>${esc(same.data.reason || same.data.period)}</td></tr>
+          <tr><td>the next week</td><td>${nxt.status}</td><td>${esc(nxt.data.reason || nxt.data.period)}</td></tr>
+          <tr><td>the first week again, after the next one</td><td>${back.status}</td><td>${esc(back.data.reason || back.data.period)}</td></tr></table>
         <h4>Pool both servers' records and try to join them</h4>${J({ token_matches: join.token_matches, credit_matches: join.credit_matches, pairings_that_fit: `${join.pairings_that_fit} of ${join.pairings_tested}` })}
-        ${chk(rd.status === 200, `The account got ${rd.data.points} points.`)}
-        ${chk(!JSON.stringify(A.accounts).includes("wellbeing"), "The account server's record has a week and a credit count, no survey ID.")}
+        ${chk(dev.signed_in && mine && mine.points === 10, `phone-b shows ${mine ? mine.points : 0} points: the payout from phone-a moved with the account.`)}
+        ${chk(!JSON.stringify(A.accounts).includes("wellbeing"), "The account server's record has weeks and a credit count, no survey ID.")}
         ${chk(!JSON.stringify(R.submissions).includes(S.aid), "The research store's rows have no account ID.")}
-        ${chk(t2.status === 409, "A second token in the same week is refused: one answer per person per week, without knowing who.")}
+        ${chk(same.status === 409, "A second token for the same week is refused: one paid answer per person per week, without knowing who.")}
+        ${chk(nxt.status === 200 && back.status === 409, "Monty's fix: the server remembers every week it paid, so going back to an earlier week after a new one opens is refused too.")}
         ${chk(!join.token_matches && !join.credit_matches, "Joining the two servers' records finds 0 matches.")}
-        <p class="note">Model: <span class="mono">anon_credit.py</span> (RSA blind signatures, demo-grade), served by <span class="mono">ui/serve.py</span>. Its research store is a separate model from the mock's.</p>`;
+        <p class="note">Model: <span class="mono">anon_credit.py</span> (RSA blind signatures, demo-grade; the fix is commit 174383d), served by <span class="mono">ui/serve.py</span>. Its research store is a separate model from the mock's. Production would use a vetted blind-signature library (RFC 9474 / Privacy Pass).</p>`;
     },
   },
   {
