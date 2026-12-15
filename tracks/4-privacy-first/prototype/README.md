@@ -8,6 +8,15 @@ For QWELL's CTO and the volunteer developers they guide. This is a small, tested
 
 Everything here is synthetic, and the code only talks to the local mock GREATER API. **This prototype does not certify anonymity.** A person reviews before anything ships.
 
+## The whole demo in one command
+
+```bash
+python tracks/4-privacy-first/prototype/run_demo.py                          # live, pauses between sections
+python tracks/4-privacy-first/prototype/run_demo.py --no-pause --no-sign-off # unattended rehearsal
+```
+
+It starts the mock if one isn't running, runs every section below in presentation order with a talking point for each, and prints a summary. In section 5 the CTO reads the memo and signs it live, so the review time it reports is the human time.
+
 ## What's in here
 
 | File | What it does |
@@ -17,6 +26,7 @@ Everything here is synthetic, and the code only talks to the local mock GREATER 
 | `demo.py` | CASE-1 to CASE-3 on two mock phones: the move to a new phone, a lost code, wrong codes and the lockout, and staff starting from `P-ALEX`. Use `--outbox` for the timing fix and `--step` to pause between steps. |
 | `leak_sweep.py` | Shows what each component actually received. It searches every `/inspect/*` output and `out/` file for the six markers, recovery codes and anonymous ids, checks every record against the policy, and flags the timing link. |
 | `phone_outbox.py` | The timing fix. The phone holds a finished survey for a random 1 to 24 hours, then sends it in the next nightly batch (02:00), checked and shuffled. |
+| `run_demo.py` | Runs everything below in order, with the mock started for you. |
 | `review.py` + `proposals/` | The CTO's review of a proposed field change. It writes a one-screen pass or hold memo for the Executive Director, times the review, records the CTO's own decision (`--sign-off`), and remembers earlier decisions by field name. |
 | `test_*.py` | The passing and failing cases as tests. |
 
@@ -102,12 +112,13 @@ python tracks/4-privacy-first/prototype/review.py tracks/4-privacy-first/prototy
 
 - `nearby_help` comes back **HOLD**. lat and lng break `no-precise-location`, and note breaks `no-free-text-in-analytics-or-logs`. The memo says what would make it pass: sort places on the phone, and drop the note or move it into a reviewed research question.
 - `nearby_help_v2` comes back **PASS**, and the tool remembers the earlier review: *"Previously reviewed: HOLD (held: lat, lng, note) … decision now PASS (was HOLD)"*.
-- `--sign-off` times the CTO's read. The CTO types `pass` or `hold` and their initials: the tool recommends, a person decides.
+- `--sign-off` times the CTO's read. The CTO types `pass` or `hold` and their initials: the tool recommends, a person decides. Quote this human time, not the machine time: the check itself runs in well under a second, which isn't a fair comparison with 20 to 30 minutes of tracing by hand.
+- The cross-check against the mock only runs when the mock is up (at `MOCK_API`, or port 8787). Start the server first, or use `run_demo.py`, which does it for you.
 - Memos go to `out/reviews/`, the decision history to `out/decisions.jsonl` (field names only, never values), and timings to `out/review_times.csv`.
 
 **To review a new feature,** copy a file in `proposals/`, put in the records the feature would write (one per component), and run `review.py` on it. To reuse the check in code, call `privacy_gate.check_record("agent_context", record)` or `privacy_gate.make_check("crm")`.
 
-`--explain` (off by default) adds a short note from Claude Haiku 5.5. It runs only after the local check, and it sends only the feature name, component names, held field names and rule text, never a value. The reply is rejected if it repeats a value or claims anonymity is guaranteed. It needs `pip install anthropic` and `ANTHROPIC_API_KEY` in the environment. **It has not been run yet**, because the SDK isn't installed on the build machine.
+`--explain` is an experimental option that would ask Claude Haiku to reword the memo. **It has never been run and isn't part of the demo or the submission.** Everything here works with no AI and sends nothing off the machine.
 
 ## 5. All the tests
 
