@@ -191,7 +191,7 @@ const STEPS = [
     title: "On phone-a, save a harmless preference and, separately, submit a fictional survey answer.",
     async run() {
       await post("/recovery/reset"); await post("/clock/reset");
-      S.shown = {}; S.codes = []; S.results = {}; S.traps = {}; renderTraps();
+      S.shown = {}; S.codes = []; S.results = {}; S.traps = {}; S.moved = false; renderTraps();
       const a = await post("/devices/phone-a/account");
       S.aid = a.data.anonymous_id; S.code = a.data.recovery_code; S.codes.push(S.code); S.shown["phone-a"] = S.code;
       const p = await post("/devices/phone-a/preferences", { preferences: PREFS });
@@ -224,6 +224,7 @@ const STEPS = [
   {
     title: "On phone-b, restore account access and the preference with the recovery code the member holds.",
     async run() {
+      if (S.moved) await STEPS[0].run();  // re-running step 2: start again from phone-a signed in
       const start = await post("/recovery/start", { device: "phone-b", anonymous_id: S.aid });
       const done = await post("/recovery/complete", { recovery_id: start.data.recovery_id, recovery_code: S.code });
       const oldCode = S.code; S.code = done.data.new_recovery_code; S.codes.push(S.code); S.shown["phone-b"] = S.code; S.moved = done.status === 200;
