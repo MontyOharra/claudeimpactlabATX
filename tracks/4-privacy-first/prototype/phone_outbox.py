@@ -5,7 +5,8 @@ finishes it, its `survey_stored` line lands right after that phone's own lines a
 by time. GREATER's December revision answers this on the phone:
 
   1. Hold.    The phone keeps the finished survey for a random 1 to 24 hours (scenario time),
-              in memory only. Nothing is sent and nothing is logged while it waits.
+              in memory only, then until the next nightly batch (02:00). Nothing is sent and
+              nothing is logged while it waits, and it always lands on a later day.
   2. Check.   Before release the record is checked locally against the research_store policy,
               so an identifier never leaves the phone.
   3. Batch.   Due submissions go out together, in shuffled order, so order inside a batch says
@@ -39,18 +40,20 @@ def _week(iso: str) -> str:
 class PhoneOutbox:
     """One per phone. Holds finished surveys in memory until their random release time."""
 
-    def __init__(self, device: str, min_hours: int = 1, max_hours: int = 24):
+    def __init__(self, device: str, min_hours: int = 1, max_hours: int = 24, batch_hour: int = 2):
         self.device = device
-        self.min_hours, self.max_hours = min_hours, max_hours
+        self.min_hours, self.max_hours, self.batch_hour = min_hours, max_hours, batch_hour
         self._held = []  # [{"answers": {...}, "release_at": datetime}]
 
     def hold(self, answers: dict, now_iso: str) -> dict:
         """Queue a survey. Returns what the member is told. Answers never leave the phone here."""
         rel = dt.datetime.fromisoformat(now_iso) + dt.timedelta(hours=_rng.randint(self.min_hours, self.max_hours))
+        batch = rel.replace(hour=self.batch_hour, minute=0, second=0, microsecond=0)
+        rel = batch if batch >= rel else batch + dt.timedelta(days=1)  # the next nightly batch
         self._held.append({"answers": dict(answers), "release_at": rel})
         return {"held": True, "count": len(self._held),
                 "message": ("Thanks. Your answers are saved on this phone for now and will be sent "
-                            "without your account within a day.")}
+                            "without your account in the next nightly batch.")}
 
     def pending(self) -> int:
         return len(self._held)

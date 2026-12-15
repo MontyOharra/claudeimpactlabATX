@@ -43,6 +43,7 @@ REPORT = OUT / "demo_report.json"
 
 PASS, HOLD, OPEN = "PASS", "HOLD", "KNOWN OPEN"
 STEP_MODE = False
+OUTBOX_MODE = False  # --outbox: hold the survey on the phone and release it in the nightly batch
 WIDTH = 78
 
 # Values that must never reach the screen or the report. Filled in as the demo learns them.
@@ -182,6 +183,29 @@ def submit_survey(device: str, answers: dict) -> tuple:
     return status, receipt
 
 
+def submit_survey_via_outbox(device: str, answers: dict) -> tuple:
+    """The fix for the timing trap: hold on the phone, release later in a nightly batch.
+
+    Nothing is sent or logged when the member finishes. The scenario clock then moves to the
+    next nightly batch, and the outbox releases due surveys, checked and shuffled.
+    """
+    import phone_outbox
+
+    box = phone_outbox.PhoneOutbox(device)
+    now = get("/clock")[1]["now"]
+    held = box.hold(answers, now)
+    print(f"      held on {device} at {now[:16]}: nothing sent, nothing logged ({len(answers)} answers, values not shown)")
+    member(held["message"])
+    release_at = box.latest_release_at()
+    post("/clock/advance", {"to": release_at})
+    hours = round((phone_outbox.dt.datetime.fromisoformat(release_at)
+                   - phone_outbox.dt.datetime.fromisoformat(now)).total_seconds() / 3600)
+    out = box.release_due(release_at, lambda a: post(f"/devices/{device}/survey", {"answers": dict(a)}))
+    print(f"      nightly batch at {release_at[:16]} ({hours} h later): sent {out['sent']}, "
+          f"held by the research_store check {out['held_by_check']}")
+    return (200 if out["sent"] else 422), {"held_then_sent": bool(out["sent"]), "hours_held": hours}
+
+
 # --------------------------------------------------------------------------- shared helpers
 def inspect_all() -> dict:
     return {
@@ -248,8 +272,12 @@ def run_case1(results: Results) -> None:
     aid, old_code = setup_phone_a(prefs)
     say(f"preferences: {json.dumps(prefs)}")
 
-    step("Step 3", "phone-a: answer the wellbeing survey, through submit_survey().")
-    s_status, receipt = submit_survey("phone-a", answers)
+    if OUTBOX_MODE:
+        step("Step 3", "phone-a: answer the wellbeing survey. The phone holds it and sends it in the nightly batch.")
+        s_status, receipt = submit_survey_via_outbox("phone-a", answers)
+    else:
+        step("Step 3", "phone-a: answer the wellbeing survey, through submit_survey().")
+        s_status, receipt = submit_survey("phone-a", answers)
     say(f"answer fields: {', '.join(sorted(answers))}")
     say(f"receipt fields: {', '.join(sorted(receipt))}   (no submission id)")
     member(MSG["survey_receipt"])
@@ -365,10 +393,18 @@ def run_case1(results: Results) -> None:
         say(f"seq {prev.get('seq')} is a {prev.get('device')} line ({prev.get('event')}) and seq {cur.get('seq')} "
             f"right after it is survey_stored. Neither names the other, but arrival order links the survey to "
             f"phone-a. A real system's timestamps would do the same.")
-        say("Fix planned: delay or batch research writes in submit_survey(), or keep research logs apart.")
+        if OUTBOX_MODE and prev.get("scenario_day") != cur.get("scenario_day"):
+            say(f"With the outbox: the phone's last line is from {prev.get('scenario_day')} and the survey arrived "
+                f"in the nightly batch on {cur.get('scenario_day')}, so time no longer matches it to the phone. "
+                "Order still does here, because this mock has one member and one shared log. In production, "
+                "other members' lines sit between, and the research route needs its own log (or none).")
+            evidence = (f"mitigated: released on a later day ({cur.get('scenario_day')}); order-only link remains "
+                        "in the mock's single shared log")
+        else:
+            say("Fix: run with --outbox. The phone holds the survey and sends it in the nightly batch.")
+            evidence = f"survey_stored (seq {cur.get('seq')}) follows a {prev.get('device')} line (seq {prev.get('seq')})"
         results.add("CASE-1", "timing: no survey_stored log line sits next to a line that names a device",
-                    False, f"survey_stored (seq {cur.get('seq')}) follows a {prev.get('device')} line "
-                           f"(seq {prev.get('seq')})", status=OPEN)
+                    False, evidence, status=OPEN)
     else:
         results.add("CASE-1", "timing: no survey_stored log line sits next to a line that names a device",
                     True, "no survey_stored line is next to a line that names a device")
@@ -666,7 +702,11 @@ def summary(results: Results, ran: list) -> None:
     if opens:
         print("\n  KNOWN OPEN: the log's arrival order links survey_stored to the phone-a line before it.")
         print("  It is planted on purpose (CASE-1 assumptions_to_review) and is not counted as a failure here.")
-        print("  The fix goes in submit_survey(): delay or batch research writes, or keep research logs apart.")
+        if OUTBOX_MODE:
+            print("  --outbox moved the survey to a later day's nightly batch. Order alone still links it here,")
+            print("  because the mock has one member and one shared log. Production needs a separate research log.")
+        else:
+            print("  Rerun with --outbox to see the fix: hold on the phone, send in the nightly batch.")
     print("\n  This prototype doesn't certify anonymity. A person reviews it before anything ships.")
     overall = "HOLD" if results.failed() else "PASS"
     if opens and not results.failed():
@@ -712,12 +752,15 @@ RUNNERS = {"1": ("CASE-1", run_case1), "2": ("CASE-2", run_case2), "3": ("CASE-3
 
 
 def main(argv=None) -> int:
-    global STEP_MODE
+    global STEP_MODE, OUTBOX_MODE
     ap = argparse.ArgumentParser(description="Walk through CASE-1 to CASE-3 against the mock GREATER API.")
     ap.add_argument("--case", choices=["1", "2", "3", "all"], default="all")
     ap.add_argument("--step", action="store_true", help="pause for Enter between steps (for a live demo)")
+    ap.add_argument("--outbox", action="store_true",
+                    help="CASE-1: hold the survey on the phone and send it in the nightly batch (the timing fix)")
     args = ap.parse_args(argv)
     STEP_MODE = args.step
+    OUTBOX_MODE = args.outbox
 
     tee = Tee(sys.stdout)
     sys.stdout = tee
