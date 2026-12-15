@@ -340,13 +340,13 @@ const STEPS = [
         ["+ free-text note", { event: "resource_view", topic: "housing", note: "DEMO_PRIVATE_17" }],
       ];
       const out = [];
-      for (const [label, rec] of cases) out.push([label, rec, (await post("/privacy/check", { component: "analytics", record: rec })).data]);
+      for (const [label, rec] of cases) { const r = (await post("/privacy/check", { component: "analytics", record: rec })).data || {}; out.push([label, rec, r]); }
       const pref = await post("/devices/phone-b/preferences", { preferences: { home_lat: 30.2671 } });
       const ms = performance.now() - t0; S.results.reviewMs = ms;
       const logs = (await get("/inspect/logs")).data.lines.filter(l => l.event === "privacy_check" || l.event === "preferences_held");
       S.results.check = out;
       return `<table class="data"><tr><th>proposed analytics record</th><th>decision</th><th>reasons</th></tr>
-          ${out.map(([l, rec, r]) => `<tr><td class="mono">${esc(JSON.stringify(rec))}</td><td class="${r.decision === "pass" ? "ok" : "bad"} verdict">${r.decision.toUpperCase()}</td><td>${esc((r.reasons || []).join("; "))}</td></tr>`).join("")}
+          ${out.map(([l, rec, r]) => `<tr><td class="mono">${esc(JSON.stringify(rec))}</td><td class="${r.decision === "pass" ? "ok" : "bad"} verdict">${esc(String(r.decision || ("no answer: " + (r.error || "try Reset, then run again"))).toUpperCase())}</td><td>${esc((r.reasons || []).join("; "))}</td></tr>`).join("")}
           <tr><td class="mono">phone-b preference {"home_lat": 30.2671}</td><td class="bad verdict">${pref.status === 422 ? "HOLD" : pref.status}</td><td>${esc((pref.data.reasons || []).join("; "))} · stored: ${pref.data.stored}</td></tr></table>
         <h4>What the log recorded for those checks</h4>${J(logs)}
         ${chk(out[1][2].decision === "hold" && out[2][2].decision === "hold", "Location and the free-text note are held: the whole record is rejected before storage.")}${(setTrap("field", out[0][2].decision === "pass" && out[1][2].decision === "hold" && out[2][2].decision === "hold" && pref.status === 422), "")}
