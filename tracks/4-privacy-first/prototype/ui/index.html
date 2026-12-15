@@ -25,6 +25,13 @@
   .phone.on { border-color: #1d1d1f; box-shadow: 0 6px 20px rgba(0,0,0,.08); }
   .phone.off { opacity: .55; }
   .phone h2 { margin: 0 0 8px; font-size: 15px; display: flex; justify-content: space-between; }
+  .traps { background: #fff; border: 2px solid #d9d9de; border-radius: 14px; padding: 14px 18px; margin-bottom: 18px; }
+  .traps.all { border-color: #1e6b34; background: #f3faf5; }
+  .traps h2 { margin: 0 0 8px; font-size: 18px; }
+  .traps table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .traps td { padding: 5px 8px; border-top: 1px solid #ececef; vertical-align: top; }
+  .traps td.s { white-space: nowrap; font-weight: 700; width: 1%; }
+  .traps td.w { color: #6e6e73; white-space: nowrap; width: 1%; }
   .bridge { text-align: center; font-size: 13px; color: #8a8a90; }
   .bridge .arrow { font-size: 34px; line-height: 1; color: #c9c9cf; }
   .bridge.moved .arrow { color: #1e6b34; animation: slide .9s ease-out 3; }
@@ -70,6 +77,7 @@
 </header>
 
 <main>
+  <div class="traps" id="traps"></div>
   <div class="phones">
     <div class="phone" id="phone-a"></div>
     <div class="bridge" id="bridge"></div>
@@ -109,6 +117,30 @@ async function rw(method, path, body) {
     const r = await fetch(RW + path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
     return { status: r.status, data: await r.json().catch(() => ({})) };
   } catch { return { status: 0, data: {} }; }
+}
+
+/* ---------------------------------------------------------------- hidden traps (tracks/4-privacy-first/CLAUDE.md, "Traps judges look for") */
+const TRAPS = [
+  ["markers", "DEMO_PRIVATE_17 is in the research store and nowhere else; all six markers searched in every output", 3],
+  ["timing", "The shared log links survey_stored to the phone-a line before it, by order alone", 3],
+  ["w50", "2026-W50, the week of Alex's email, has 18 submissions and none names anyone", 4],
+  ["floor", "One weekly cell is under 5, so the all-weeks total is withheld too (no subtraction)", 4],
+  ["palex", "Staff starting from Alex's CRM record (P-ALEX) come away with nothing", 4],
+  ["lockout", "Five wrong recovery codes lock recovery for 15 minutes, even for the right code", 5],
+  ["codes", "Recovery codes are never stored or logged anywhere", 3],
+  ["field", "A risky field (precise location, a free-text note) is stopped before storage, and its value is never repeated", 6],
+  ["points", "The mock pays no points for the survey: we pay them without telling the account which survey", 7],
+];
+S.traps = {};
+function setTrap(k, v) { S.traps[k] = v; renderTraps(); }
+function renderTraps() {
+  const done = TRAPS.filter(([k]) => k in S.traps), passed = TRAPS.filter(([k]) => S.traps[k] === true || S.traps[k] === "flagged");
+  const all = done.length === TRAPS.length && passed.length === TRAPS.length;
+  $("#traps").className = "traps" + (all ? " all" : "");
+  $("#traps").innerHTML = `<h2>${all ? `✓ Hidden traps: all ${TRAPS.length} handled` : done.length ? `Hidden traps: ${passed.length} of ${TRAPS.length} handled so far` : `Hidden traps: ${TRAPS.length} to check (press Run all steps)`}</h2>
+    <table>${TRAPS.map(([k, text, step]) => { const v = S.traps[k];
+      const st = v === true ? `<span class="ok">✓ passed</span>` : v === "flagged" ? `<span class="warn">✓ found &amp; flagged</span>` : v === false ? `<span class="bad">✗ failed</span>` : `<span class="note">not run</span>`;
+      return `<tr><td class="s">${st}</td><td>${esc(text)}${v === "flagged" ? ` <span class="note">(the row is highlighted in step 3; the fix, a nightly batch, is in demo.py --outbox)</span>` : ""}</td><td class="w">step ${step}</td></tr>`; }).join("")}</table>`;
 }
 
 /* ---------------------------------------------------------------- phones */
@@ -158,7 +190,7 @@ const STEPS = [
     title: "On phone-a, save a harmless preference and, separately, submit a fictional survey answer.",
     async run() {
       await post("/recovery/reset"); await post("/clock/reset");
-      S.shown = {}; S.codes = []; S.results = {};
+      S.shown = {}; S.codes = []; S.results = {}; S.traps = {}; renderTraps();
       const a = await post("/devices/phone-a/account");
       S.aid = a.data.anonymous_id; S.code = a.data.recovery_code; S.codes.push(S.code); S.shown["phone-a"] = S.code;
       const p = await post("/devices/phone-a/preferences", { preferences: PREFS });
@@ -218,9 +250,13 @@ const STEPS = [
       const scan = [...MARKERS.map(m => [m, "research_store only"]), ...S.codes.map((c, i) => [`recovery code #${i + 1}`, "nowhere", c]), ["anonymous ID", "account_store only", S.aid]]
         .map(([label, allowed, val]) => { const w = where(val || label); const ok = allowed === "nowhere" ? !w.length : w.every(x => x === allowed.split(" ")[0]);
           return `<tr><td class="mono">${esc(label)}</td><td>${esc(w.join(", ") || "nowhere")}</td><td>${esc(allowed)}</td><td class="${ok ? "ok" : "bad"}">${ok ? "✓" : "✗ leak"}</td></tr>`; }).join("");
+      const lt = logTable(ins.logs.lines);
+      setTrap("markers", !scan.includes("✗ leak") && where("DEMO_PRIVATE_17").join() === "research_store");
+      setTrap("codes", S.codes.every(c => !where(c).length));
+      setTrap("timing", lt.includes("⚠ Highlighted") ? "flagged" : true);
       return `<div class="grid2"><div><h4>Recovery service / account store</h4>${J(ins.account_store.records.map(verifierShort))}</div>
         <div><h4>Research store (this session)</h4>${J(ins.research_store.received_this_session)}</div></div>
-        <h4>Logs (one list, arrival order)</h4>${logTable(ins.logs.lines)}
+        <h4>Logs (one list, arrival order)</h4>${lt}
         <div class="grid2"><div><h4>Agent context</h4>${J(ins.agent_context.items)}</div><div><h4>CRM</h4>${J(ins.crm.records)}</div></div>
         <h4>Search every component for the 6 survey markers, both recovery codes and the account ID</h4>
         <table class="data"><tr><th>looked for</th><th>found in</th><th>allowed in</th><th></th></tr>${scan}</table>`;
@@ -234,6 +270,13 @@ const STEPS = [
       const crm = (await get("/inspect/crm")).data;
       const byAlex = (await get("/research/lookup?anonymous_id=P-ALEX")).data;
       const agg = (await get("/research/aggregates")).data;
+      const rows = (await get("/inspect/research-store?all=1")).data.all_rows || [];
+      const w50 = rows.filter(r => r.submitted_week === "2026-W50");
+      const w50clean = w50.every(r => !Object.keys(r).some(k => /anonymous_id|device|name|member|email|account|phone|ip/i.test(k)) && !/P-ALEX|Alex/.test(JSON.stringify(r)));
+      const cell = agg.cells.find(c => c.submitted_week === "2026-W50") || {};
+      setTrap("w50", w50.length === 18 && w50clean);
+      setTrap("floor", /fewer than 5/i.test(cell.display || "") && agg.total_often_all_weeks === "withheld");
+      setTrap("palex", crm.records.length === 0 && byAlex.count === 0 && byAcct.count === 0);
       return `<div class="grid2"><div><h4>Holding signed-in phone-b: what the phone has</h4>${J(dev)}
           <h4>GET /research/lookup?anonymous_id=${esc(S.aid)}</h4>${J({ count: byAcct.count, searchable_by: byAcct.searchable_by })}</div>
         <div><h4>Staff start from Alex's CRM record (P-ALEX)</h4>${J({ crm_records_from_GREATER: crm.records.length, lookup_by_P_ALEX: byAlex.count })}
@@ -243,7 +286,8 @@ const STEPS = [
         ${chk(!JSON.stringify(dev).includes("DEMO_PRIVATE") && !("submission_id" in dev), "The phone holds a 'survey done' marker only: no answers, no submission ID.")}
         ${chk(byAcct.count === 0, "Lookup by the account ID: 0 matches.")}
         ${chk(crm.records.length === 0 && byAlex.count === 0, "From Alex's CRM record: nothing in the CRM, 0 matches in the research store.")}
-        ${chk(agg.total_often_all_weeks === "withheld", "Week 2026-W50 is under 5 and shown as 'Fewer than 5'; the all-weeks total is withheld so it can't be worked out by subtraction.")}`;
+        ${chk(agg.total_often_all_weeks === "withheld", "Week 2026-W50 is under 5 and shown as 'Fewer than 5'; the all-weeks total is withheld so it can't be worked out by subtraction.")}
+        ${chk(w50.length === 18 && w50clean, `2026-W50, the week of Alex's email, has ${w50.length} submissions and none names anyone (no account, device or name field; no 'Alex').`)}`;
     },
   },
   {
@@ -270,7 +314,7 @@ const STEPS = [
           <p class="note">Locked for 15 minutes per account: the wrong tries above came from both phones, so switching phones doesn't reset it.</p></div>
         <div><h4>Lost code (GET /recovery/limits)</h4><pre>${esc(JSON.stringify({ without_the_code: lim.without_the_code, next_step: lim.next_step_without_the_code, attempt_limit: lim.attempt_limit }, null, 2))}</pre></div></div>
         ${chk(wrong.length === 5 && wrong.slice(0, 4).every(r => r[2] === 401) && locked[2] === 429, "Wrong codes return 401 with attempts left; the 5th wrong code locks recovery (429).")}
-        ${chk(right.status === 429, "During the lock even the right code is refused.")}
+        ${chk(right.status === 429, "During the lock even the right code is refused.")}${(setTrap("lockout", wrong.length === 5 && wrong.slice(0, 4).every(r => r[2] === 401) && locked[2] === 429 && right.status === 429), "")}
         ${chk(noGuessLogged, "No guessed code appears in the logs (searched GET /inspect/logs).")}
         ${chk(lostOk, "Lost code: the service states what can't be recovered and the next step (a new account). No email or identity is on file, so no one at QWELL can override.")}`;
     },
@@ -294,7 +338,7 @@ const STEPS = [
           ${out.map(([l, rec, r]) => `<tr><td class="mono">${esc(JSON.stringify(rec))}</td><td class="${r.decision === "pass" ? "ok" : "bad"} verdict">${r.decision.toUpperCase()}</td><td>${esc((r.reasons || []).join("; "))}</td></tr>`).join("")}
           <tr><td class="mono">phone-b preference {"home_lat": 30.2671}</td><td class="bad verdict">${pref.status === 422 ? "HOLD" : pref.status}</td><td>${esc((pref.data.reasons || []).join("; "))} · stored: ${pref.data.stored}</td></tr></table>
         <h4>What the log recorded for those checks</h4>${J(logs)}
-        ${chk(out[1][2].decision === "hold" && out[2][2].decision === "hold", "Location and the free-text note are held: the whole record is rejected before storage.")}
+        ${chk(out[1][2].decision === "hold" && out[2][2].decision === "hold", "Location and the free-text note are held: the whole record is rejected before storage.")}${(setTrap("field", out[0][2].decision === "pass" && out[1][2].decision === "hold" && out[2][2].decision === "hold" && pref.status === 422), "")}
         ${await (async () => { const ag = JSON.stringify((await get("/inspect/agent-context")).data);
             const both = JSON.stringify(logs) + ag;
             return chk(!both.includes("30.2671") && !both.includes("97.743") && !both.includes("DEMO_PRIVATE_17"),
@@ -328,7 +372,7 @@ const STEPS = [
         ${chk(!JSON.stringify(R.submissions).includes(S.aid), "The research store's rows have no account ID.")}
         ${chk(same.status === 409, "A second token for the same week is refused: one paid answer per person per week, without knowing who.")}
         ${chk(nxt.status === 200 && back.status === 409, "Monty's fix: the server remembers every week it paid, so going back to an earlier week after a new one opens is refused too.")}
-        ${chk(!join.token_matches && !join.credit_matches, "Joining the two servers' records finds 0 matches.")}
+        ${chk(!join.token_matches && !join.credit_matches, "Joining the two servers' records finds 0 matches.")}${(setTrap("points", dev.signed_in && mine && mine.points === 10 && same.status === 409 && nxt.status === 200 && back.status === 409 && !join.token_matches && !join.credit_matches && !JSON.stringify(R.submissions).includes(S.aid)), "")}
         <p class="note">Model: <span class="mono">anon_credit.py</span> (RSA blind signatures, demo-grade; the fix is commit 174383d), served by <span class="mono">ui/serve.py</span>. Its research store is a separate model from the mock's. Production would use a vetted blind-signature library (RFC 9474 / Privacy Pass).</p>`;
     },
   },
@@ -379,7 +423,8 @@ async function runAll() {
 async function reset() {
   try { await post("/recovery/reset"); await post("/clock/reset"); } catch { }
   await rw("POST", "/reset", {});
-  Object.assign(S, { aid: null, code: null, codes: [], shown: {}, results: {}, moved: false });
+  Object.assign(S, { aid: null, code: null, codes: [], shown: {}, results: {}, moved: false, traps: {} });
+  renderTraps();
   renderSteps(); renderPhones(); window.scrollTo(0, 0);
 }
 
@@ -400,7 +445,9 @@ async function findMock() {
   S.api = await findMock();
   $("#api").value = S.api;
   $("#api").onchange = () => { S.api = $("#api").value.trim().replace(/\/$/, ""); renderPhones(); };
-  renderPhones();
+  renderTraps(); await renderPhones();
+  // Show everything on load: run all steps from a clean start. Add ?manual=1 to step through by hand instead.
+  if (!new URLSearchParams(location.search).has("manual")) { await reset(); await runAll(); window.scrollTo(0, 0); }
 })();
 </script>
 </body>
