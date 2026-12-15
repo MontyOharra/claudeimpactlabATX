@@ -14,7 +14,17 @@ Everything built at the Impact Lab is open source and donated to QWELL. This fil
   - invalid and lost proof
   - a proposed field stopped
   - a pass or hold decision for each feature, timed
+- Beyond the brief:
+  - the planted open item: points for the survey without telling the account which survey
+  - GREATER's open questions 1, 2 and 5: a way back in without an email, profile answers moving to a new phone, and counting people rather than records
+  - four weaknesses found in the mock itself, each with a recommended fix
+- Results: scorer 8/8; CASE-1 to CASE-4: 17 checks pass, 0 fail, 1 assumption to review (log timing, mitigated); 98 tests pass; verified from a fresh clone on Python 3.9 and 3.11
 - The QWELL user named in the brief: QWELL's CTO / Lead Designer. The Executive Director gets the decision for each feature.
+
+**What QWELL can use on Monday.**
+- **The CTO** runs `review.py` on any proposed data field and gets a one-page pass or hold memo for the Executive Director. The memo gives the reasons, what would make it pass, and what still needs a person. The CTO signs it, and the tool times the review against the 20 to 30 minutes it takes to trace by hand.
+- **Volunteer developers** call `privacy_gate.check_record(component, record)` before anything is stored or logged.
+- **What it needs:** plain Python, no accounts, $0.
 
 **Summary.** We built a small, tested privacy pattern a part-time volunteer developer can reuse in GREATER:
 
