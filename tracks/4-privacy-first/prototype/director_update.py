@@ -58,6 +58,45 @@ def _human_time(base: Path, slug: str):
     return rows[-1] if rows else None
 
 
+REVIEW_STATUSES = ("KNOWN OPEN", "MITIGATED")  # assumptions to review: shown, never a failure
+
+
+def case4_checks() -> list:
+    """CASE-4's four pass_if criteria, checked now. Returns [(criterion, status, evidence)]."""
+    import unittest
+    import minimum_demo
+    import review
+
+    out = []
+    with contextlib.redirect_stdout(io.StringIO()):
+        ok = minimum_demo.main() == 0
+    out.append(("the approved event passes and is the only analytics row", "PASS" if ok else "HOLD",
+                "minimum_demo.py: one analytics row, the note held"))
+    proposal = review.load_proposal(HERE / "proposals" / "nearby_help.json")
+    rows = review.check_records(proposal)
+    held = [sorted(h["field"] for h in r["held"]) for r in rows]
+    ok = [r["decision"] for r in rows] == ["pass", "hold", "hold"] and held[1:] == [["lat", "lng"], ["note"]]
+    out.append(("each proposed event is held whole, naming lat, lng or note", "PASS" if ok else "HOLD",
+                "nearby_help.json: approved PASS; lat, lng HOLD; note HOLD"))
+    values = review.sensitive_values(proposal, [h["field"] for r in rows for h in r["held"]])
+    with contextlib.redirect_stdout(io.StringIO()):
+        cross = review.mock_cross_check(rows, values)
+    if cross is None:
+        out.append(("no rejected value in any log, analytics output or agent context", "NOT RUN",
+                    "the mock isn't running, so its logs couldn't be searched"))
+    else:
+        out.append(("no rejected value in any log, analytics output or agent context",
+                    "PASS" if cross[3] == 0 else "HOLD", f"searched {', '.join(cross[2])}: {cross[3]} found"))
+    suite = unittest.TestSuite([
+        unittest.defaultTestLoader.loadTestsFromName("test_privacy_gate.ProposedFields.test_matches_policy_examples_in_case_4"),
+        unittest.defaultTestLoader.loadTestsFromName("test_review")])
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        res = unittest.TextTestRunner(stream=io.StringIO()).run(suite)
+    out.append(("a second volunteer can rerun the passing and failing checks as a test",
+                "PASS" if res.wasSuccessful() else "HOLD", f"{res.testsRun} tests rerun, {len(res.failures) + len(res.errors)} failed"))
+    return out
+
+
 def build() -> str:
     report = _load(OUT / "demo_report.json") or {}
     findings = (_load(OUT / "findings.json") or {}).get("findings", [])
@@ -73,9 +112,10 @@ def build() -> str:
         st = by_case.get(cid)
         if not st:
             return "not run yet", "-"
-        holds, opens = st.count("HOLD"), st.count("KNOWN OPEN")
+        holds = st.count("HOLD")
+        opens = sum(st.count(x) for x in REVIEW_STATUSES)
         rec = "HOLD" if holds else "PASS"
-        note = f"{st.count('PASS')} of {len(st)} checks pass" + (f", {opens} known open" if opens else "")
+        note = f"{st.count('PASS')} checks pass, {holds} fail" + (f", {opens} assumption to review" if opens else "")
         return rec, note
 
     L = ["# GREATER privacy: update for the Executive Director", "",
@@ -93,24 +133,28 @@ def build() -> str:
     ]:
         rec, note = case_line(cid)
         L.append(f"| {name} ({cid}) | **{rec}** ({note}) | {why} |")
-    if nearby:
-        signed = (f"; CTO signed **{nearby['human_decision'].upper()}**" if nearby.get("human_decision") else
-                  "; waiting for the CTO's sign-off")
-        was = f" (was {history[-2]['decision']})" if len(history) > 1 and history[-2]["decision"] != nearby["decision"] else ""
-        held = f"held: {', '.join(nearby['held'])}" if nearby.get("held") else "no held fields"
-        L.append(f"| \"Nearby help\" (CASE-4) | **{nearby['decision']}**{was}{signed} | Latest version: {held}. "
-                 "Places are sorted on the phone and location is never sent. |")
-    else:
-        L.append("| \"Nearby help\" (CASE-4) | not reviewed yet | Run review.py on proposals/nearby_help.json |")
+    c4 = case4_checks()
+    c4_fail = sum(st == "HOLD" for _, st, _ in c4)
+    signed = [h for h in history if h.get("human_decision")]
+    signed_txt = (f" CTO signed {signed[-1]['human_decision'].upper()}." if signed else " Waiting for the CTO's sign-off.")
+    revised = (" Revised version **PASS** (location sorted on the phone, note dropped), and the tool remembered the hold."
+               if nearby and nearby["decision"] == "PASS" else "")
+    L.append(f"| \"Nearby help\" (CASE-4) | First version **HOLD**, as the case expects ({4 - c4_fail} of 4 checks pass) "
+             f"| It would send lat, lng and a free-text note.{revised}{signed_txt} |")
     L += ["| Recovery phrase instead of email (proposal) | **Your decision** | Can't collide, collects nothing "
           "personal, no 15-minute lockout. Trade-off: forgetting the phrase loses the account. |",
           "| Points for the survey without naming it (proposal) | **Your decision** | Blind-signed tokens: one answer "
           "per member, and the account never learns which survey. Demo-grade; production needs a vetted library. |",
           "", "## Progress", ""]
-    total = sum(len(v) for v in by_case.values())
-    passed = sum(v.count("PASS") for v in by_case.values())
-    L.append(f"- Recovery and research separation: {passed} of {total} checks pass across CASE-1 to CASE-3"
-             + (f"; known open: {', '.join(report.get('known_open', []))}." if report.get("known_open") else "."))
+    statuses = [x for v in by_case.values() for x in v] + [st for _, st, _ in c4]
+    passed, failed = statuses.count("PASS"), statuses.count("HOLD")
+    review_items = sum(statuses.count(x) for x in REVIEW_STATUSES)
+    not_run = statuses.count("NOT RUN")
+    mitigated = bool(report.get("mitigated"))
+    L.append(f"- CASE-1 to CASE-4: {passed} checks pass, {failed} fail"
+             + (f", 1 assumption to review (log timing, {'mitigated by the phone outbox' if mitigated else 'see below'})"
+                if review_items else "")
+             + (f", {not_run} not run (start the mock)" if not_run else "") + ".")
     if timing:
         L.append(f"- One collection change reviewed and signed in {float(timing['human_seconds']):.0f} seconds of the "
                  "CTO's reading time (planning estimate by hand: 20 to 30 minutes).")

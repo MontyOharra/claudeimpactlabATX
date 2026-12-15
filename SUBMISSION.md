@@ -87,7 +87,7 @@ The four things the QWELL team asks every team to show:
   - The outbox hold (1 to 24 hours, batch at 02:00) is set in `PhoneOutbox(...)`.
   - Feature proposals are `tracks/4-privacy-first/prototype/proposals/*.json`.
 - **How long setup takes:** about 5 minutes.
-- **The fictional test cases:** `python -m unittest discover -s tracks/4-privacy-first/prototype -p "test_*.py" -v` runs 82 tests. A passing run ends in `OK`. `demo.py` ends with `OVERALL: PASS, with one known open item: log timing` and exit code 0. Full instructions are in `tracks/4-privacy-first/prototype/README.md`.
+- **The fictional test cases:** `python -m unittest discover -s tracks/4-privacy-first/prototype -p "test_*.py" -v` runs 82 tests. A passing run ends in `OK`. `demo.py --outbox` ends with `OVERALL: PASS, 1 assumption to review: log timing, mitigated by --outbox` and exit code 0. Log timing is in CASE-1's `assumptions_to_review`, not its `pass_if`. Across CASE-1 to CASE-4: 17 checks pass, 0 fail. Full instructions are in `tracks/4-privacy-first/prototype/README.md`.
 - **How to pause it:** nothing runs on a schedule and nothing is sent, so to pause, stop running it. `Ctrl-C` stops the mock and clears its state. A survey held in the phone outbox lives in memory only, so stopping drops it rather than sending it twice. To resume, run the commands again; every demo case starts from a clean reset.
 
 ## 4. What it costs after the free credits

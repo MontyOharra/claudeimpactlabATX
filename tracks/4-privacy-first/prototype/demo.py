@@ -41,7 +41,9 @@ CASES = {c["case_id"]: c for c in
 TIMELINE = REPO / "data/story/alex_timeline.jsonl"
 REPORT = OUT / "demo_report.json"
 
-PASS, HOLD, OPEN = "PASS", "HOLD", "KNOWN OPEN"
+PASS, HOLD, OPEN, MITIGATED = "PASS", "HOLD", "KNOWN OPEN", "MITIGATED"
+REVIEW_ITEMS = (OPEN, MITIGATED)  # assumptions to review: shown, never counted as a failure
+TIMING = "assumption to review (log timing): no survey_stored log line sits next to a line that names a device"
 STEP_MODE = False
 OUTBOX_MODE = False  # --outbox: hold the survey on the phone and release it in the nightly batch
 WIDTH = 78
@@ -408,11 +410,10 @@ def run_case1(results: Results) -> None:
         else:
             say("Fix: run with --outbox. The phone holds the survey and sends it in the nightly batch.")
             evidence = f"survey_stored (seq {cur.get('seq')}) follows a {prev.get('device')} line (seq {prev.get('seq')})"
-        results.add("CASE-1", "timing: no survey_stored log line sits next to a line that names a device",
-                    False, evidence, status=OPEN)
+        mitigated = evidence.startswith("mitigated")
+        results.add("CASE-1", TIMING, False, evidence, status=MITIGATED if mitigated else OPEN)
     else:
-        results.add("CASE-1", "timing: no survey_stored log line sits next to a line that names a device",
-                    True, "no survey_stored line is next to a line that names a device")
+        results.add("CASE-1", TIMING, True, "no survey_stored line is next to a line that names a device")
 
     # ---- the leak sweep
     pause()
@@ -442,9 +443,8 @@ def run_case1(results: Results) -> None:
     results.add("CASE-1", "leak sweep: no marker or secret outside where it is allowed, every record passes "
                           "its component's policy", not leaks and not holds,
                 f"{len(leaks)} leak(s), {len(holds)} policy hold(s) across {len(result.get('places') or [])} places")
-    if timing:
-        results.add("CASE-1", "leak sweep: timing", False,
-                    f"{len(timing)} timing link(s), the same known open item as above", status=OPEN)
+    if timing:  # the same item as the timing check above: noted, not counted twice
+        say(f"The sweep also reports the log timing item above ({len(timing)} link(s)); it is counted once.")
 
 
 def timing_link(lines: list):
@@ -696,26 +696,31 @@ def summary(results: Results, ran: list) -> None:
     for cid in ran:
         rows = [r for r in results.rows if r["case"] == cid]
         holds = sum(r["status"] == HOLD for r in rows)
-        opens = sum(r["status"] == OPEN for r in rows)
-        verdict = "HOLD" if holds else ("PASS, with known open items" if opens else "PASS")
+        opens = sum(r["status"] in REVIEW_ITEMS for r in rows)
+        verdict = "HOLD" if holds else ("PASS, with 1 assumption to review" if opens == 1 else
+                                         f"PASS, with {opens} assumptions to review" if opens else "PASS")
         print(f"\n  {cid}  {CASES[cid]['title']}")
         print(f"  expected {CASES[cid]['expected_decision'].upper()}, observed {verdict}")
         for r in rows:
             crit = r["criterion"] if len(r["criterion"]) <= 96 else r["criterion"][:93] + "..."
             print(f"    {r['status']:<10}  {crit}")
-    opens = [r for r in results.rows if r["status"] == OPEN]
+    opens = [r for r in results.rows if r["status"] in REVIEW_ITEMS]
     if opens:
-        print("\n  KNOWN OPEN: the log's arrival order links survey_stored to the phone-a line before it.")
-        print("  It is planted on purpose (CASE-1 assumptions_to_review) and is not counted as a failure here.")
-        if OUTBOX_MODE:
-            print("  --outbox moved the survey to a later day's nightly batch. Order alone still links it here,")
-            print("  because the mock has one member and one shared log. Production needs a separate research log.")
+        mitigated = all(r["status"] == MITIGATED for r in opens)
+        print(f"\n  {'MITIGATED' if mitigated else 'KNOWN OPEN'}: log timing. This is in CASE-1's assumptions_to_review, "
+              "not its pass_if,")
+        print("  and the case asks to 'batch or delay research writes ... and show it'. It isn't a failure.")
+        if mitigated:
+            print("  --outbox did that: the survey arrives in a later day's nightly batch, so time no longer links it.")
+            print("  Order still does here, because the mock has one member and one shared log. Production needs a")
+            print("  separate research log or the planned relay.")
         else:
             print("  Rerun with --outbox to see the fix: hold on the phone, send in the nightly batch.")
     print("\n  This prototype doesn't certify anonymity. A person reviews it before anything ships.")
     overall = "HOLD" if results.failed() else "PASS"
     if opens and not results.failed():
-        overall += ", with one known open item: log timing (see above)"
+        overall += (", 1 assumption to review: log timing, mitigated by --outbox" if mitigated else
+                    ", 1 assumption to review: log timing (see above; run with --outbox)")
     print(f"\n  OVERALL: {overall}   report: {REPORT.relative_to(REPO)}")
 
 
@@ -726,6 +731,7 @@ def write_report(results: Results, ran: list) -> None:
         "cases_run": ran,
         "overall": "HOLD" if results.failed() else "PASS",
         "known_open": sorted({r["criterion"] for r in results.rows if r["status"] == OPEN}),
+        "mitigated": sorted({r["criterion"] for r in results.rows if r["status"] == MITIGATED}),
         "results": results.rows,
     }
     text = json.dumps(report, indent=2, ensure_ascii=False)
