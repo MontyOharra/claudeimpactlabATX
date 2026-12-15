@@ -183,6 +183,8 @@ const STEPS = [
       const s2 = await post("/recovery/start", { device: "phone-b", anonymous_id: S.aid });
       const again = await post("/recovery/complete", { recovery_id: s2.data.recovery_id, recovery_code: oldCode });
       const lim = (await get("/recovery/limits")).data;
+      const phoneB = JSON.stringify((await get("/devices/phone-b")).data);
+      const answersStayed = !phoneB.includes("DEMO_PRIVATE") && !phoneB.includes("submission_id") && !JSON.stringify(done.data).includes("DEMO_PRIVATE");
       return `<div class="grid2">
         <div><h4>Member types on phone-b</h4>${J({ anonymous_id: S.aid, recovery_code: oldCode })}
              <h4>POST /recovery/complete → ${done.status}</h4>${J({ preferences: done.data.preferences, signed_out_devices: done.data.signed_out_devices, new_recovery_code: done.data.new_recovery_code })}</div>
@@ -190,7 +192,7 @@ const STEPS = [
         ${chk(JSON.stringify(done.data.preferences) === JSON.stringify(PREFS), "The preference came back on phone-b.")}
         ${chk((done.data.signed_out_devices || []).includes("phone-a"), "phone-a was signed out.")}
         ${chk(again.status === 401, `The old code no longer works (tried again → ${again.status}).`)}
-        ${chk(true, "Survey answers did not move: they were never attached to the account.")}`;
+        ${chk(answersStayed, "Survey answers did not move: phone-b and the recovery reply hold no answer and no submission ID (searched GET /devices/phone-b).")}`;
     },
   },
   {
@@ -245,14 +247,18 @@ const STEPS = [
       if (right.status === 200) right = await post("/recovery/complete", { recovery_id: right.data.recovery_id, recovery_code: S.code });
       rows.push(["→", "the RIGHT code, during the lock", right.status, right.data.attempts_left]);
       const lim = (await get("/recovery/limits")).data;
+      const logs5 = JSON.stringify((await get("/inspect/logs")).data);
+      const noGuessLogged = !/RC-WRNG|WRNG-WRNG/.test(logs5);
+      const lostOk = Array.isArray(lim.without_the_code) && lim.without_the_code.length > 0 && !!lim.next_step_without_the_code;
       const wrong = rows.slice(0, -1), locked = wrong[wrong.length - 1];
       return `<div class="grid2"><div><h4>Wrong codes on this account, then the right one</h4><table class="data"><tr><th>wrong try</th><th>what</th><th>status</th><th>attempts left</th></tr>
           ${rows.map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td><td>${r[2]}</td><td>${r[3] ?? ""}</td></tr>`).join("")}</table>
-          <p class="note">Locked for 15 minutes per account, so switching phones doesn't reset it. Guessed codes never appear in the logs.</p></div>
+          <p class="note">Locked for 15 minutes per account: the wrong tries above came from both phones, so switching phones doesn't reset it.</p></div>
         <div><h4>Lost code (GET /recovery/limits)</h4><pre>${esc(JSON.stringify({ without_the_code: lim.without_the_code, next_step: lim.next_step_without_the_code, attempt_limit: lim.attempt_limit }, null, 2))}</pre></div></div>
         ${chk(wrong.length === 5 && wrong.slice(0, 4).every(r => r[2] === 401) && locked[2] === 429, "Wrong codes return 401 with attempts left; the 5th wrong code locks recovery (429).")}
         ${chk(right.status === 429, "During the lock even the right code is refused.")}
-        ${chk(true, "Lost code: no email or identity on file, so no one at QWELL can override. Next step: a new account; points and history stay with the old one; survey answers stay unlinked.")}`;
+        ${chk(noGuessLogged, "No guessed code appears in the logs (searched GET /inspect/logs).")}
+        ${chk(lostOk, "Lost code: the service states what can't be recovered and the next step (a new account). No email or identity is on file, so no one at QWELL can override.")}`;
     },
   },
   {
@@ -275,8 +281,11 @@ const STEPS = [
           <tr><td class="mono">phone-b preference {"home_lat": 30.2671}</td><td class="bad verdict">${pref.status === 422 ? "HOLD" : pref.status}</td><td>${esc((pref.data.reasons || []).join("; "))} · stored: ${pref.data.stored}</td></tr></table>
         <h4>What the log recorded for those checks</h4>${J(logs)}
         ${chk(out[1][2].decision === "hold" && out[2][2].decision === "hold", "Location and the free-text note are held: the whole record is rejected before storage.")}
-        ${chk(!JSON.stringify(logs).includes("30.2671") && !JSON.stringify(logs).includes("DEMO_PRIVATE_17"), "The log names the fields only, never the values.")}
-        <p class="note">All four checks ran in ${ms.toFixed(0)} ms. The planning estimate for tracing one proposed event by hand is 20 to 30 minutes.</p>`;
+        ${await (async () => { const ag = JSON.stringify((await get("/inspect/agent-context")).data);
+            const both = JSON.stringify(logs) + ag;
+            return chk(!both.includes("30.2671") && !both.includes("97.743") && !both.includes("DEMO_PRIVATE_17"),
+                       "Neither the log nor the agent context contains a rejected value (searched both); the log names fields only."); })()}
+        <p class="note">The checks themselves ran in ${ms.toFixed(0)} ms. That's machine time; the fair comparison with the 20 to 30 minutes of tracing by hand (a planning estimate) is the CTO's reading time for the memo, measured with review.py --sign-off.</p>`;
     },
   },
   {
