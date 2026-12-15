@@ -61,6 +61,15 @@ SECTIONS = [
      "GREATER's specs ask for a way back in that needs no email, can't collide and collects nothing "
      "personal. Random words made on the phone, a unique hashed handle, and backoff instead of a lockout.",
      [([f"{P}/recovery_phrase.py", "--demo"], False)]),
+    ("8", "The planted open item: points for the survey, and counting people, not records",
+     "Blind-signed tokens: the account server pays a research credit without learning which survey, and "
+     "the research store accepts one answer per member per period without learning who. Neither side "
+     "can join its records to the other's.",
+     [([f"{P}/anon_credit.py", "--demo"], False)]),
+    ("9", "The Executive Director's one-page update",
+     "A decision per feature, progress, what needs their judgment, and the next actions. It recommends; "
+     "the Executive Director and the CTO decide.",
+     [([f"{P}/director_update.py", "--rerun"], False)]),
 ]
 
 

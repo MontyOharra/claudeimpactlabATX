@@ -27,6 +27,10 @@ It starts the mock if one isn't running, runs every section below in presentatio
 | `leak_sweep.py` | Shows what each component actually received. It searches every `/inspect/*` output and `out/` file for the six markers, recovery codes and anonymous ids, checks every record against the policy, and flags the timing link. |
 | `phone_outbox.py` | The timing fix. The phone holds a finished survey for a random 1 to 24 hours, then sends it in the next nightly batch (02:00), checked and shuffled. |
 | `run_demo.py` | Runs everything below in order, with the mock started for you. |
+| `findings.py` | Four weaknesses in the mock itself, reproduced live. |
+| `anon_credit.py` | Points for the survey without naming it, and one answer per member (blind-signed tokens). |
+| `recovery_phrase.py` | A recovery handle and phrase that can't collide and need no email. |
+| `director_update.py` | One page for the Executive Director, built from the other reports. |
 | `review.py` + `proposals/` | The CTO's review of a proposed field change. It writes a one-screen pass or hold memo for the Executive Director, times the review, records the CTO's own decision (`--sign-off`), and remembers earlier decisions by field name. |
 | `test_*.py` | The passing and failing cases as tests. |
 
@@ -122,7 +126,7 @@ python tracks/4-privacy-first/prototype/review.py tracks/4-privacy-first/prototy
 
 `--explain` is an experimental option that would ask Claude Haiku to reword the memo. **It has never been run and isn't part of the demo or the submission.** Everything here works with no AI and sends nothing off the machine.
 
-## 6. What the cases missed: four weaknesses in the mock itself
+## 5. What the cases missed: four weaknesses in the mock itself
 
 ```bash
 python tracks/4-privacy-first/prototype/findings.py        # needs the mock; --only 1..4, --step
@@ -137,13 +141,61 @@ Each one is reproduced live from a clean reset, with evidence, a recommended fix
 | 3 | **The old phone keeps settings after sign-out.** The signed-out phone still holds `preferences_cache` (e.g. the topics housing and healthcare). | medium | Wipe the local cache on sign-out and on remote sign-out |
 | 4 | **The policy lets free text into logs.** It passes free text in a log field that has only a max_length. | low | An enum or pattern for every log string field. Our `privacy_gate.py` already holds it. |
 
-## 5. All the tests
+## 6. Points for the survey, counting people not records (`anon_credit.py`)
+
+```bash
+python tracks/4-privacy-first/prototype/anon_credit.py --demo     # about 3 seconds, no server needed
+```
+
+This answers the planted open item (crediting a member without telling the account which survey they took) and GREATER's open question 5 (counting people, not records). It uses RSA blind signatures, in standard-library Python only.
+
+1. **A token per member per period.** The account server blind-signs one "may answer once" token per member per period. It learns only that it issued one.
+2. **One answer per member.** The phone spends the token with its survey. The research store checks the token is genuine and refuses a second use, so it counts one record per member without learning who.
+3. **Points without naming the survey.** The research store blind-signs a credit in return. The phone redeems it at the account server for points. The account learns "earned a research credit", never which survey or which answers.
+
+A join attempt between the two servers' records finds 0 matches.
+
+**Limits:**
+- Spend through the phone outbox's nightly batch, or timing links the two steps.
+- It counts people per period, not forever.
+- Network logs still need the relay.
+- The code is demo-grade. Production should use RFC 9474 or Privacy Pass.
+
+## 7. A way back in without an email, that can't collide (`recovery_phrase.py`)
+
+```bash
+python tracks/4-privacy-first/prototype/recovery_phrase.py --demo   # about 5 seconds, no server needed
+```
+
+This answers GREATER's open question 1 and the username collision problem in `GREATER-identity.md`. The server draws a handle (3 words and a number) and keeps a unique HMAC index of it, so no two members can ever share one. The phone holds a 5-word secret made of random words, stored only as peppered PBKDF2, so nothing personal is collected.
+
+- **Typos:** a word that isn't on the list is caught with a "did you mean", and it never costs an attempt.
+- **Guessing:** waits double from 1 second and cap at 30 seconds, instead of a 15-minute lockout that a stranger could trigger.
+
+**Trade-offs:**
+- Forgetting either the handle or the secret loses the account.
+- It's 8 words and a number to remember.
+- A person at QWELL should read the wordlist before use.
+
+## 8. One page for the Executive Director (`director_update.py`)
+
+```bash
+python tracks/4-privacy-first/prototype/director_update.py --rerun   # needs the mock; writes out/director_update.md
+```
+
+The page covers:
+- a decision for each feature: CASE-1 to CASE-4, plus the two proposals
+- progress
+- what needs the director's judgment: the four findings, log timing, and whether to adopt the proposals
+- the next actions for each role
+
+## 9. All the tests
 
 ```bash
 python -m unittest discover -s tracks/4-privacy-first/prototype -p "test_*.py" -v
 ```
 
-The suite has 44 tests. `test_disclosure.py` needs the mock running and skips cleanly without it. Among other things, it checks that the withheld W50 count and the all-weeks total never appear in the demo's output.
+The suite has 82 tests. `test_disclosure.py` needs the mock running and skips cleanly without it. Among other things, it checks that the withheld W50 count and the all-weeks total never appear in the demo's output.
 
 ## Pausing it
 
@@ -154,5 +206,5 @@ Nothing here runs on a schedule or sends anything. To pause, stop running it. `C
 - **Timing in a shared log:** see section 3. The fix needs a separate research log or a relay in production.
 - **Host request logs:** a host's logs can still record IP addresses, which the app's code can't see. The relay (Oblivious HTTP) is the planned fix.
 - **Counts are of records, not people:** one person could send several submissions.
-- **Points for the survey:** the mock pays none. Crediting a member without telling the account which survey they took is left open.
+- **Points for the survey:** the mock pays none. `anon_credit.py` models a fix with blind-signed tokens. It's demo-grade, and production should use a vetted library.
 - **What the check covers:** only the write paths that call it. A pass covers fields only: in a small group, timing and volume can still identify someone.

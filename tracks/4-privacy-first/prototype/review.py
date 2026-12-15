@@ -214,8 +214,10 @@ def check_records(proposal: dict) -> list:
     return rows
 
 
-def mock_cross_check(rows: list):
-    """POST each record to the local mock's /privacy/check. Returns (agree, total) or None if unreachable."""
+def mock_cross_check(rows: list, values=()):
+    """POST each record to the local mock's /privacy/check, then search what was received for the
+    rejected values (CASE-4 step 4). Returns (agree, total, places_searched, hits) or None if the
+    mock is unreachable. Only counts come back; a value is never printed."""
     try:
         import mock_client as mc
         status, _ = mc.get("/privacy/policy")
@@ -229,7 +231,15 @@ def mock_cross_check(rows: list):
             agree += same
             print(f"  mock check, record {r['n']}: local {r['decision'].upper()}, mock {str(mock_dec).upper()}"
                   f" -> {'agree' if same else 'DISAGREE'}")
-        return agree, len(rows)
+        places = {"mock logs": json.dumps(mc.get("/inspect/logs")[1]),
+                  "mock agent context": json.dumps(mc.get("/inspect/agent-context")[1])}
+        for f in (pg.ANALYTICS, pg.APP_LOG):
+            if f.exists():
+                places[f"local {f.name}"] = f.read_text(encoding="utf-8")
+        hits = sum(len(leaks(text, values)) for text in places.values())
+        print(f"  searched {', '.join(places)} for every rejected value: "
+              f"{'none found' if not hits else str(hits) + ' FOUND'}")
+        return agree, len(rows), list(places), hits
     except (SystemExit, OSError, ValueError):
         return None
 
@@ -342,6 +352,8 @@ def build_memo(proposal, rows, decision, cross, prev, changes, machine_seconds, 
         L.append(f"- {r['decision'].upper()} {r['component']}: {label}{why}")
     if cross:
         L.append(f"- Checked on this machine and again by the mock GREATER API: {cross[0]} of {cross[1]} agree.")
+        L.append(f"- Searched {', '.join(cross[2])} for every rejected value: "
+                 f"{'none found' if not cross[3] else str(cross[3]) + ' found, so treat this as a leak to fix first'}.")
     else:
         L.append("- Checked on this machine (mock GREATER API not running, so no second check).")
 
@@ -495,7 +507,7 @@ def review(proposal_path, out=None, cross_check=True, sign_off=False, ai=False, 
     held_paths = [h["field"] for r in rows for h in r["held"]]
     values = sensitive_values(proposal, held_paths)
 
-    cross = mock_cross_check(rows) if cross_check else None
+    cross = mock_cross_check(rows, values) if cross_check else None
     prev = previous_review(base, slug)
     entry = memory_entry(slug, proposal["feature"], now, rows, decision)
     changes = describe_changes(prev, entry) if prev else []
