@@ -1,0 +1,17 @@
+{
+  "feature": "profile backup",
+  "proposed_by": "volunteer developer",
+  "summary": "Profile answers move to a new phone in an encrypted backup. The phone locks it with a key made from the member's secret phrase; the server stores the locked box and holds no key to it. See profile_backup.py.",
+  "records": [
+    {
+      "component": "account_store",
+      "label": "the account record with the locked box added",
+      "record": {"anonymous_id": "anon-DEMO0001", "recovery_verifier": "pbkdf2_sha256$demo", "profile_backup": "706231"}
+    },
+    {
+      "component": "agent_context",
+      "label": "a support agent helps with a move to a new phone",
+      "record": {"task": "account_recovery_help", "outcome": "recovered", "next_step": "none"}
+    }
+  ]
+}

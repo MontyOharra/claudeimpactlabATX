@@ -66,7 +66,12 @@ SECTIONS = [
      "the research store accepts one answer per member per period without learning who. Neither side "
      "can join its records to the other's.",
      [([f"{P}/anon_credit.py", "--demo"], False)]),
-    ("9", "The Executive Director's one-page update",
+    ("9", "Another open question: profile answers move to the new phone, and the server can't read them",
+     "Today profile answers are lost with the old phone. Here the phone locks them in a box with a key "
+     "made from the member's secret, and the server stores a box it can't open. Our own gate holds the "
+     "new field until the CTO adds it on purpose, so this feature goes through the same review.",
+     [([f"{P}/profile_backup.py", "--demo"], False), ([f"{P}/review.py", f"{P}/proposals/profile_backup.json"], False)]),
+    ("10", "The Executive Director's one-page update",
      "A decision per feature, progress, what needs their judgment, and the next actions. It recommends; "
      "the Executive Director and the CTO decide.",
      [([f"{P}/director_update.py", "--rerun"], False)]),

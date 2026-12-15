@@ -30,6 +30,7 @@ It starts the mock if one isn't running, runs every section below in presentatio
 | `findings.py` | Four weaknesses in the mock itself, reproduced live. |
 | `anon_credit.py` | Points for the survey without naming it, and one answer per member (blind-signed tokens). |
 | `recovery_phrase.py` | A recovery handle and phrase that can't collide and need no email. |
+| `profile_backup.py` | Profile answers move to a new phone in a locked box the server can't open. |
 | `director_update.py` | One page for the Executive Director, built from the other reports. |
 | `review.py` + `proposals/` | The CTO's review of a proposed field change. It writes a one-screen pass or hold memo for the Executive Director, times the review, records the CTO's own decision (`--sign-off`), and remembers earlier decisions by field name. |
 | `test_*.py` | The passing and failing cases as tests. |
@@ -177,7 +178,31 @@ This answers GREATER's open question 1 and the username collision problem in `GR
 - It's 8 words and a number to remember.
 - A person at QWELL should read the wordlist before use.
 
-## 8. One page for the Executive Director (`director_update.py`)
+## 8. Profile answers move to the new phone, unread by the server (`profile_backup.py`)
+
+```bash
+python tracks/4-privacy-first/prototype/profile_backup.py --demo    # about 1 second, no server needed
+python tracks/4-privacy-first/prototype/review.py tracks/4-privacy-first/prototype/proposals/profile_backup.json
+```
+
+This answers GREATER's open question 2. Today profile answers live only on the phone, so they are lost when a member changes phones.
+
+1. **One secret, two keys.** The phone draws the secret phrase and stretches it into a sign-in key and a backup key. Only the sign-in key is sent. The server can check a sign-in and still can't open the backup.
+2. **A locked box.** The phone pads the profile answers to a fixed size, encrypts them and seals them. The server stores a hash of the handle, a hash of the sign-in key and the box: no field names, no values.
+3. **The move.** On the new phone, handle + secret open the box locally. The phone then draws a new secret and re-locks the box, so the old secret stops working. A changed box is refused, not opened.
+
+**What moves to a new phone now:** the account, preferences, and profile answers (inside the box). **What still never moves:** survey answers and the "survey done" marker.
+
+**The review says HOLD, on purpose.** The stored record gains a `profile_backup` field that `field_policy.json` doesn't list, so `privacy_gate.py` holds it. The CTO decides whether to add it.
+
+**Limits:**
+- Forget the secret and nobody can open the box, QWELL included.
+- Whoever has the handle and the secret now gets the profile answers too, so the backup should be opt-in.
+- A copy of an old box still opens with the old secret.
+- It differs from `recovery_phrase.py` as built, where the server draws the secret and sees it at recovery. To use the backup, the phone must draw the secret and send only the sign-in key.
+- The code is demo-grade. Production should use a vetted library (AES-256-GCM) and Argon2id.
+
+## 9. One page for the Executive Director (`director_update.py`)
 
 ```bash
 python tracks/4-privacy-first/prototype/director_update.py --rerun   # needs the mock; writes out/director_update.md
@@ -189,13 +214,13 @@ The page covers:
 - what needs the director's judgment: the four findings, log timing, and whether to adopt the proposals
 - the next actions for each role
 
-## 9. All the tests
+## 10. All the tests
 
 ```bash
 python -m unittest discover -s tracks/4-privacy-first/prototype -p "test_*.py" -v
 ```
 
-The suite has 82 tests. `test_disclosure.py` needs the mock running and skips cleanly without it. Among other things, it checks that the withheld W50 count and the all-weeks total never appear in the demo's output.
+The suite has 98 tests. `test_disclosure.py` needs the mock running and skips cleanly without it. Among other things, it checks that the withheld W50 count and the all-weeks total never appear in the demo's output.
 
 ## Pausing it
 
