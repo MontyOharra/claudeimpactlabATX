@@ -1,0 +1,22 @@
+{
+  "feature": "support agent preference help",
+  "proposed_by": "volunteer developer",
+  "summary": "A support agent helps a member with sign-in and settings. It is told outcome codes and the names of the settings involved, never the member's words, account id or settings values.",
+  "records": [
+    {
+      "component": "agent_context",
+      "label": "member saved new settings",
+      "record": {"task": "preference_help", "outcome": "saved", "preference_keys": ["language", "text_size"], "next_step": "none"}
+    },
+    {
+      "component": "agent_context",
+      "label": "member typed a wrong recovery code",
+      "record": {"task": "account_recovery_help", "outcome": "wrong_proof", "attempts_left": 3, "next_step": "try_again"}
+    },
+    {
+      "component": "agent_context",
+      "label": "a privacy check held a record",
+      "record": {"task": "privacy_review", "outcome": "held", "next_step": "remove_held_fields"}
+    }
+  ]
+}

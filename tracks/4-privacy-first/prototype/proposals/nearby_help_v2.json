@@ -1,0 +1,17 @@
+{
+  "feature": "nearby help",
+  "proposed_by": "volunteer developer",
+  "summary": "Revised after the first review. The phone sorts places by distance itself and never saves or sends location. The free-text note is dropped. Analytics keeps only the approved resource_view event.",
+  "records": [
+    {
+      "component": "analytics",
+      "label": "the approved resource_view event, unchanged",
+      "record": {"event": "resource_view", "topic": "housing"}
+    },
+    {
+      "component": "analytics",
+      "label": "the same event for another topic",
+      "record": {"event": "resource_view", "topic": "healthcare"}
+    }
+  ]
+}
